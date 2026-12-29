@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      # gymkhana's rendering dependencies need these at import time
+      - name: Install OpenGL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends freeglut3-dev libegl1 libglib2.0-0t64 libsm6 libxrender1 libxext6 libxkbcommon-x11-0 libdbus-1-dev
+
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - run: uv sync --locked
+
+      - run: uv run --no-sync pytest -n logical

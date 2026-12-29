@@ -1,0 +1,23 @@
+# Recorded data: large, and this repo is public. Un-ignore a bag explicitly to share it.
+/bags/
+*.npz
+
+# Study outputs
+/studies/
+/results/
+/figures/
+wandb/
+
+# Locally built gymkhana wheels
+/.wheels/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ruff_cache/
+.numba_cache/

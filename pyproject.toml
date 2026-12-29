@@ -1,0 +1,60 @@
+[project]
+name = "gymkhana-sysid"
+version = "0.1.0"
+description = "Identify Gym-Khana vehicle and tire parameters from real driving data with Optuna"
+authors = [{ name = "Teodor Ilie" }]
+requires-python = ">=3.10,<3.13"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "gymkhana>=2.0,<3",
+    "numpy>=1.22",
+    "scipy>=1.8",
+    "PyYAML>=6.0",
+    "matplotlib>=3.8.2,<4",
+    "optuna>=4.8.0,<5",
+    "optuna-dashboard>=0.20.0,<0.21",
+    "cmaes>=0.13.0,<0.14",
+    "wandb>=0.27.0,<0.28",
+]
+
+[project.urls]
+Repository = "https://github.com/TeoIlie/gymkhana-sysid"
+
+[dependency-groups]
+dev = [
+    "pytest>=7.4.4,<8",
+    "pytest-xdist>=3.6,<4",
+    # keep in step with the pre-commit hook `rev` and `uvx ruff@...` in .github/workflows/lint.yml
+    "ruff==0.15.6",
+    "pre-commit>=4.5.1,<5",
+]
+
+# TEMPORARY: a locally built wheel. Delete this table and run `uv lock` once gymkhana 2.0.0 is on PyPI.
+[tool.uv.sources]
+gymkhana = { path = ".wheels/gymkhana-2.0.0-py3-none-any.whl" }
+
+[tool.uv.build-backend]
+module-name = "gymkhana_sysid"
+module-root = ""
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E203", "E501", "E402", "E721", "E741", "F601", "F841"]
+
+[tool.ruff.lint.isort]
+# a local wandb/ run folder would otherwise make ruff treat wandb as first-party
+known-third-party = ["wandb"]
