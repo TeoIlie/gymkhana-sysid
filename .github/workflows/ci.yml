@@ -33,6 +33,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - run: uv sync --locked
+      - run: uv sync --locked --extra ros
 
       - run: uv run --no-sync pytest -n logical

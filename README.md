@@ -35,6 +35,27 @@ the folder of the list file. Other files you put in `bags/` are gitignored.
 `bags/` includes 12 example bags recorded with a 1/10 scale F1TENTH car in May 2026: 5 of normal driving and 7 of
 drifting. The `may26_set1.txt` to `may26_set4.txt` lists each pair a normal bag with a drift bag, ready for a study.
 
+### Convert a ROS2 bag (optional)
+
+Skip this if you already have `.npz` bags. To make them from raw recordings of the F1TENTH car with motion capture,
+record these topics on the car (`/odom` is optional):
+
+```bash
+ros2 bag record /ackermann_cmd /vrpn_mocap/f110/pose /vrpn_mocap/f110/twist /sensors/core /odom
+```
+
+Then convert one bag, or every bag below a folder. This reads `.db3` and `.mcap` files and doesn't need ROS:
+
+```bash
+uv sync --extra ros
+python -m gymkhana_sysid.bag_to_npz <bag folder> -o bags
+```
+
+Each bag gives `<bag>_100Hz.npz` and `<bag>_summary.png`. Look at the plot and any `WARN` lines before using the bag.
+Wheel speed is only right if `SPEED_TO_ERPM_GAIN` in `bag_to_npz.py` matches the car's `vesc.yaml`.
+
+### Trim a bag
+
 `python -m gymkhana_sysid.trim_bag --bag <bag.npz> --trim-tail 100` cuts the ends off a bag, keeping a backup in
 `pre-trim/`.
 
