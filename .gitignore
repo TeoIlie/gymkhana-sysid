@@ -1,6 +1,11 @@
-# Recorded data: large, and this repo is public. Un-ignore a bag explicitly to share it.
-/bags/
-*.npz
+# Recorded data: large, and this repo is public. Only the May 2026 example bags are committed;
+# un-ignore other bags explicitly to share them.
+/bags/*
+!/bags/may26_set*.txt
+!/bags/normal_driving_low_fric/
+!/bags/drift_driving_low_fric/
+/bags/*/*
+!/bags/*/*_100Hz.npz
 
 # Study outputs
 /studies/

@@ -30,7 +30,10 @@ A bag is an `.npz` file sampled at 100 Hz, with one array per signal:
 | `rs_core_speed` | wheel speed reported by the VESC (m/s) |
 
 To use several bags in one study, list them in a `.txt` file, one path per line. Relative paths are resolved against
-the folder of the list file. `bags/` and all `.npz` files are gitignored.
+the folder of the list file. Other files you put in `bags/` are gitignored.
+
+`bags/` includes 12 example bags recorded with a 1/10 scale F1TENTH car in May 2026: 5 of normal driving and 7 of
+drifting. The `may26_set1.txt` to `may26_set4.txt` lists each pair a normal bag with a drift bag, ready for a study.
 
 `python -m gymkhana_sysid.trim_bag --bag <bag.npz> --trim-tail 100` cuts the ends off a bag, keeping a backup in
 `pre-trim/`.
@@ -40,16 +43,16 @@ the folder of the list file. `bags/` and all `.npz` files are gitignored.
 Check the data and the loss first. This plots simulated against real signals for each window:
 
 ```bash
-python -m gymkhana_sysid.validate --bag bags/run1.npz
+python -m gymkhana_sysid.validate --bag bags/normal_driving_low_fric/1-normal_100Hz.npz
 ```
 
 Then run the three stages in order. Each one starts from the previous stage's result:
 
 ```bash
 # launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params]
-./gymkhana_sysid/launch_study.sh bags/set1.txt steer_lag   4 125
-./gymkhana_sysid/launch_study.sh bags/set1.txt vehicle_dyn 4 125 results/set1_steer_lag.yaml
-./gymkhana_sysid/launch_study.sh bags/set1.txt fine_tune   4 500 results/set1_vehicle_dyn.yaml
+./gymkhana_sysid/launch_study.sh bags/may26_set1.txt steer_lag   4 125
+./gymkhana_sysid/launch_study.sh bags/may26_set1.txt vehicle_dyn 4 125 results/may26_set1_steer_lag.yaml
+./gymkhana_sysid/launch_study.sh bags/may26_set1.txt fine_tune   4 500 results/may26_set1_vehicle_dyn.yaml
 ```
 
 | Output | Where |
@@ -72,5 +75,5 @@ simulator, copy it to `gymkhana/envs/params/` in Gym-Khana and open a PR there.
 ```bash
 pre-commit install
 pytest -n logical
-python scripts/baseline.py   # losses on real bags are unchanged (needs the May 2026 bags)
+python scripts/baseline.py   # losses on real bags are unchanged
 ```
