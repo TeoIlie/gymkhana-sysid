@@ -534,7 +534,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 wheels = [
-    { filename = "gymkhana-2.0.0-py3-none-any.whl", hash = "sha256:51186772fc7e80f479c39ddc6da6afcb3f1432654fb6e841858b07ad4ad1c1a4" },
+    { filename = "gymkhana-2.0.0-py3-none-any.whl", hash = "sha256:38ed9dcc6af422d2de5420c628f87aa75de0ef5778ff5861cdf97d5e013f4b6b" },
 ]
 
 [package.metadata]
