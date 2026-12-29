@@ -1,3 +1,76 @@
 # gymkhana-sysid
 
-Identify [Gym-Khana](https://github.com/TeoIlie/Gym-Khana) vehicle and tire parameters from real driving data.
+Identify vehicle and tire parameters for [Gym-Khana](https://github.com/TeoIlie/Gym-Khana)'s STD (single-track drift)
+model from real driving data. It replays recorded commands through the simulator and uses
+[Optuna](https://optuna.org/) to minimize the difference between the simulated and the real car.
+
+## Install
+
+Needs Python 3.10–3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```bash
+git clone https://github.com/TeoIlie/gymkhana-sysid.git
+cd gymkhana-sysid
+uv sync
+source .venv/bin/activate
+```
+
+The simulator comes from the `gymkhana` PyPI package. The first run downloads the map it uses to `~/.gymkhana/maps/`.
+
+## Bags
+
+A bag is an `.npz` file sampled at 100 Hz, with one array per signal:
+
+| Array | Meaning |
+|---|---|
+| `t` | time (s) |
+| `cmd_speed`, `cmd_steer` | commanded speed (m/s) and steering angle (rad) |
+| `vicon_x`, `vicon_y`, `vicon_yaw` | motion-capture pose (m, m, unwrapped rad) |
+| `vicon_body_vx`, `vicon_body_vy`, `vicon_r` | body-frame velocities (m/s) and yaw rate (rad/s) |
+| `rs_core_speed` | wheel speed reported by the VESC (m/s) |
+
+To use several bags in one study, list them in a `.txt` file, one path per line. Relative paths are resolved against
+the folder of the list file. `bags/` and all `.npz` files are gitignored.
+
+`python -m gymkhana_sysid.trim_bag --bag <bag.npz> --trim-tail 100` cuts the ends off a bag, keeping a backup in
+`pre-trim/`.
+
+## Run a study
+
+Check the data and the loss first. This plots simulated against real signals for each window:
+
+```bash
+python -m gymkhana_sysid.validate --bag bags/run1.npz
+```
+
+Then run the three stages in order. Each one starts from the previous stage's result:
+
+```bash
+# launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params]
+./gymkhana_sysid/launch_study.sh bags/set1.txt steer_lag   4 125
+./gymkhana_sysid/launch_study.sh bags/set1.txt vehicle_dyn 4 125 results/set1_steer_lag.yaml
+./gymkhana_sysid/launch_study.sh bags/set1.txt fine_tune   4 500 results/set1_vehicle_dyn.yaml
+```
+
+| Output | Where |
+|---|---|
+| Best parameters, with the bags, seed and gymkhana version in the header | `results/<study>.yaml` |
+| Optuna journal and worker logs | `studies/` |
+| Plots and metrics | `figures/` |
+| Live progress | Optuna dashboard at http://127.0.0.1:8080, and the `f1tenth-sysid` wandb project |
+
+Running a study again with the same bags and stage continues it. Set `WANDB_MODE=offline` to run without a wandb
+account.
+
+Studies start from `gymkhana_sysid/params/f1tenth_std.yaml` unless you pass base params. To use a finished set in the
+simulator, copy it to `gymkhana/envs/params/` in Gym-Khana and open a PR there.
+
+[docs/adr/](docs/adr/README.md) explains why the search is split into stages and which tire terms are never searched.
+
+## Development
+
+```bash
+pre-commit install
+pytest -n logical
+python scripts/baseline.py   # losses on real bags are unchanged (needs the May 2026 bags)
+```
