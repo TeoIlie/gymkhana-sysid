@@ -35,6 +35,10 @@ the folder of the list file. Other files you put in `bags/` are gitignored.
 `bags/` includes 12 example bags recorded with a 1/10 scale F1TENTH car in May 2026: 5 of normal driving and 7 of
 drifting. The `may26_set1.txt` to `may26_set4.txt` lists each pair a normal bag with a drift bag, ready for a study.
 
+Each example bag has a `_summary.png` next to it showing its path, speed, steering and heading. This is `1-normal`:
+
+![Path, speed, steering and heading of the 1-normal bag](bags/normal_driving_low_fric/1-normal_summary.png)
+
 ### Convert a ROS2 bag (optional)
 
 Skip this if you already have `.npz` bags. To make them from raw recordings of the F1TENTH car with motion capture,

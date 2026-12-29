@@ -6,6 +6,7 @@
 !/bags/drift_driving_low_fric/
 /bags/*/*
 !/bags/*/*_100Hz.npz
+!/bags/*/*_summary.png
 
 # Study outputs
 /studies/
