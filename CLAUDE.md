@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Identifies parameters for Gym-Khana's STD (single-track drift) model from real F1TENTH driving data, by replaying
+recorded commands through the simulator and minimizing the sim-vs-real loss with Optuna. `README.md` covers the bag
+format, the user workflow and why the search is staged.
+
+## Commands
+
+```bash
+uv sync --extra ros          # without the ros extra, tests/test_bag_to_npz.py is silently skipped
+source .venv/bin/activate    # launch_study.sh calls plain `python`, so it needs the venv active
+
+pytest -n logical                                             # all tests, ~20 s
+pytest tests/test_loss.py -k beta                             # one file / matching tests
+ruff check . && ruff format --check .                         # what the lint workflow runs
+python scripts/baseline.py                                    # losses on the real bags, ~100 s, not run in CI
+
+python -m gymkhana_sysid.validate --bag <bag.npz> [--params <yaml>]   # sim-vs-real plots and metrics in figures/
+./gymkhana_sysid/launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params]
+```
+
+- Run `scripts/baseline.py` after touching the dataset, rollout, loss, starting parameters or the gymkhana version.
+  Losses must match within 1e-6 relative; "hashes differ" alone is not a failure. Use `--write` only for an intended
+  change in results.
+- `study.py` logs to wandb. Set `WANDB_MODE=offline` (or `disabled`) for trial runs.
+- The ruff version is pinned in three places that must stay in step: `pyproject.toml`, `.pre-commit-config.yaml` and
+  `.github/workflows/lint.yml`.
+
+## Architecture
+
+Data flow for one Optuna trial:
+
+1. `dataset.py` cuts 100 Hz bags into overlapping `Window`s (default 1.5 s, every 0.5 s), each with a 9-element initial
+   state, the N commands to replay, and N+1 real samples per channel. Slow and non-finite windows are dropped.
+2. `search_spaces.py` overlays the trial's values on the base parameters (`apply_trial_params`).
+3. `rollout.py` replays each window through one `GKEnv` per process, swapping parameters with `set_params` instead of
+   rebuilding the env. Non-finite results raise `FloatingPointError`, which `study.py` turns into a pruned trial
+   (CMA-ES can't handle an infinite loss).
+4. `loss.py` computes `CHANNEL_COEFFS[c] * MSE` per channel after discarding a warm-up, averaged equally over windows.
+
+`study.py` runs this for one stage; `launch_study.sh` starts several `study.py` workers on a shared journal file.
+Stages run in the order `steer_lag`, `vehicle_dyn`, `fine_tune`, each taking the previous `results/*.yaml` as its base.
+`validate.py` uses the same dataset, rollout and loss code outside Optuna.
+
+The simulator is the external `gymkhana` package, so changes to vehicle dynamics belong in the Gym-Khana repo.
+
+## Rejected approaches
+
+- **One joint search over all parameters:** parameters that reduce the same residual trade off against each other, so
+  the fit isn't physically right. It remains the fallback if staging fails.
+- **Normalizing each channel by its variance in the dataset:** the variance collapses on steady-state bags.
+- **Unfreezing `tire_p_vx1` or `tire_p_hx1`:** they lower the loss only by absorbing a constant longitudinal offset in
+  the data. Fix that offset outside the tire model.
+- **Building the replay env from Gym-Khana's training config:** `rollout.py` uses the public `drift_config()` preset
+  and turns domain randomization off, so editing `gym_config.yaml` for an experiment can't change a study.
+
+## Things to know before changing code
+
+- **Starting parameters** are `gymkhana_sysid/params/f1tenth_std.yaml`, loaded as `SYSID_PARAMS`, deliberately not
+  gymkhana's own defaults. Editing this file changes every study's baseline.
+- **`R_w` (wheel radius):** `dataset.py` always converts wheel speed to `omega` with `SYSID_PARAMS["R_w"]`, for both
+  the initial state and the scored signal. The rollout uses the trial's or `--params` file's `R_w`, which can differ
+  because `vehicle_dyn` searches it.
+- **Adding a loss channel** touches `CHANNELS`, a `real_<channel>` field on `Window`, and `mirror_window` in
+  `dataset.py`; the output of `Rollout.run`; `CHANNEL_COEFFS` (and `_ANGULAR_CHANNELS` for angles) in `loss.py`; and
+  `_debug_to_loss_sim` in `validate.py`.
+- **`FROZEN_PARAMS`** lives in `sensitivity.py`. Importing `search_spaces.py` fails if a stage searches one of these or
+  a key missing from `SYSID_PARAMS`.
+- **Search bounds** in `search_spaces.py` are authoritative. The sensitivity report linked from `sensitivity.py` is
+  older, and its stage names and bounds no longer match.
+- **A parameter may appear in several stages.** The later stage overwrites it, so stage order matters.
+- **`sv_min`** is never searched; it is set to `-sv_max` through `SYMMETRIC_PAIRS`.
+- **Studies resume by name** (`<bag or list stem>_<stage>`). Changing base parameters, bounds, `CHANNEL_COEFFS` or
+  bags and running again mixes incomparable trials into the old study. Use a new name or move the old
+  `studies/<name>.journal` away first.
+- **Tests** use synthetic bags from `tests/conftest.py` (`make_npz`), not the real ones.
+- **New files in `bags/` are gitignored** on purpose, as the repo is public. The exceptions are in `.gitignore`.

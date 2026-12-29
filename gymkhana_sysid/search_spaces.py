@@ -2,7 +2,7 @@
 
 Stage distributions (steer_lag, vehicle_dyn, fine_tune) and the param-overlay
 helper. The stages and the frozen set come from the Phase-2 sensitivity analysis;
-see docs/adr/0001-staged-sysid-with-frozen-tire-terms.md for the design.
+see "How the search works" in README.md for the design.
 """
 
 from __future__ import annotations

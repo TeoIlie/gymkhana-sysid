@@ -1,6 +1,6 @@
 """STD system identification — sensitivity sweep (Phase 2 archive + re-run tool).
 
-The Phase-2 analysis is locked (see docs/adr/0001-staged-sysid-with-frozen-tire-terms.md);
+The Phase-2 analysis is locked (see "How the search works" in README.md);
 this module is the minimum viable tool to re-rank parameters on a new bag. The full
 report, with its rankings and coverage audit, is in Gym-Khana's history:
 https://github.com/TeoIlie/Gym-Khana/blob/12cf899/docs/plan/OPTUNA_SYS_ID_SENSITIVITY_REPORT.md

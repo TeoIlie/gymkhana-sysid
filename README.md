@@ -93,7 +93,23 @@ account.
 Studies start from `gymkhana_sysid/params/f1tenth_std.yaml` unless you pass base params. To use a finished set in the
 simulator, copy it to `gymkhana/envs/params/` in Gym-Khana and open a PR there.
 
-[docs/adr/](docs/adr/README.md) explains why the search is split into stages and which tire terms are never searched.
+### How the search works
+
+The tire parameters can't be measured on a 1/10 scale car, and the original defaults came from a full-size vehicle, so
+they are fitted to the driving data.
+
+- **Three stages:** `steer_lag` fits the steering actuator, `vehicle_dyn` the chassis and main tire terms, and
+  `fine_tune` the tire shape and combined-slip terms. Chassis parameters dominate the loss. If they are wrong in a
+  joint search, the tire friction terms move to non-physical values to absorb the error.
+- **Terms that are never searched:** eight camber and pure-shift tire terms (`FROZEN_PARAMS` in `sensitivity.py`).
+  The shift terms break left/right symmetry, so the model can only fit the symmetric part of the data.
+- **Loss:** the squared error of each signal times a fixed coefficient, averaged over short overlapping windows. The
+  start of each window is not scored. Every window counts equally, so longer bags weigh more.
+- **Bags driven mostly one way:** `--mirror` on `study.py` and `validate.py` adds left/right-mirrored windows. It is
+  off by default.
+
+If a stage ends at the edge of its search range, or doesn't improve on its base params, suspect the earlier stage
+before widening the range.
 
 ## Development
 

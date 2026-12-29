@@ -23,7 +23,7 @@ Euclidean distance per timestep. The factor of ½ is silently absorbed into
 CHANNEL_COEFFS["pose"] (which is hand-tuned anyway), so no special-case
 branch is needed in window_loss.
 
-See docs/adr/0001-staged-sysid-with-frozen-tire-terms.md for the design decisions.
+See "How the search works" in README.md for the design decisions.
 """
 
 from __future__ import annotations
