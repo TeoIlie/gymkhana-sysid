@@ -1,4 +1,4 @@
-"""Tests for examples.analysis.sysid.study (Phase 3).
+"""Tests for gymkhana_sysid.study (Phase 3).
 
 Smoke tests:
   1. 2-trial study runs end-to-end on a synthetic bag; journal file persists.
@@ -12,17 +12,14 @@ from __future__ import annotations
 import math
 from unittest.mock import patch
 
+import optuna  # noqa: E402
 import pytest
 import yaml
 
-pytest.importorskip("optuna", reason="needs the sysid group")
-
-import optuna  # noqa: E402
-
-from examples.analysis.sysid.env import SYSID_PARAMS
-from examples.analysis.sysid.rollout import Rollout
-from examples.analysis.sysid.search_spaces import SYMMETRIC_PAIRS, VEHICLE_DYN
-from examples.analysis.sysid.study import Objective, build_study, dump_best_params
+from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.rollout import Rollout
+from gymkhana_sysid.search_spaces import SYMMETRIC_PAIRS, VEHICLE_DYN
+from gymkhana_sysid.study import Objective, build_study, dump_best_params
 
 
 @pytest.fixture(scope="module")
@@ -124,8 +121,8 @@ def test_enqueue_trial_matches_direct_rollout(tmp_path, dataset, rollout):
     lower bound for ``I_z`` to 0.05 (above the YAML default of 0.047)
     because the default is wrong. Pick a point inside every search bound.
     """
-    from examples.analysis.sysid.loss import dataset_loss
-    from examples.analysis.sysid.search_spaces import apply_trial_params
+    from gymkhana_sysid.loss import dataset_loss
+    from gymkhana_sysid.search_spaces import apply_trial_params
 
     # Midpoint of every vehicle_dyn bound — guaranteed in-bounds.
     point = {name: 0.5 * (dist.low + dist.high) for name, dist in VEHICLE_DYN.items()}
@@ -162,7 +159,7 @@ def test_main_requires_study_name_for_multi_bag(tmp_path, synthetic_bag_npz):
     second = tmp_path / "second.npz"
     make_npz(str(second), n=1000, speed=2.0, vy=0.1, yaw_rate=0.3, steer=0.15)
 
-    from examples.analysis.sysid.study import main
+    from gymkhana_sysid.study import main
 
     with pytest.raises(SystemExit, match="study-name is required"):
         main(

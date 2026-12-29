@@ -1,4 +1,4 @@
-"""Unit tests for examples.analysis.sysid.loss.
+"""Unit tests for gymkhana_sysid.loss.
 
 Tests are pure: synthetic Window/Dataset objects and synthetic sim dicts —
 no env, no rollout. Rollout integration is verified separately.
@@ -16,8 +16,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.analysis.sysid.dataset import CHANNELS, Dataset, Window, mirror_window
-from examples.analysis.sysid.loss import (
+from gymkhana_sysid.dataset import CHANNELS, Dataset, Window, mirror_window
+from gymkhana_sysid.loss import (
     CHANNEL_COEFFS,
     channel_loss,
     dataset_loss,

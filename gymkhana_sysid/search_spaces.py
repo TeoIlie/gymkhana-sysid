@@ -2,7 +2,7 @@
 
 Stage distributions (steer_lag, vehicle_dyn, fine_tune) and the param-overlay
 helper. The stages and the frozen set come from the Phase-2 sensitivity analysis;
-see docs/adr/0014-staged-sysid-with-frozen-tire-terms.md for the design.
+see docs/adr/0001-staged-sysid-with-frozen-tire-terms.md for the design.
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ from copy import deepcopy
 
 from optuna.distributions import BaseDistribution, FloatDistribution
 
-from examples.analysis.sysid.env import SYSID_PARAMS
-from examples.analysis.sysid.sensitivity import FROZEN_PARAMS
+from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.sensitivity import FROZEN_PARAMS
 
 STEER_LAG: dict[str, BaseDistribution] = {
     "sv_max": FloatDistribution(low=3.0, high=7.0),  # nominal 4.95 — sv_min mirrored to -sv_max via SYMMETRIC_PAIRS

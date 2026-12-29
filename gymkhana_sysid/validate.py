@@ -32,8 +32,8 @@ To compare two parameter sets, run twice with different `--params` /
 `compare_loss.py` and the `__main__` blocks of `dataset.py` / `rollout.py`.
 
 Examples:
-  python -m examples.analysis.sysid.validate --bag bag.npz [--params tuned.yaml] [--mirror]
-  python -m examples.analysis.sysid.validate --bag A.npz --bag B.npz --out-dir DIR
+  python -m gymkhana_sysid.validate --bag bag.npz [--params tuned.yaml] [--mirror]
+  python -m gymkhana_sysid.validate --bag A.npz --bag B.npz --out-dir DIR
 """
 
 from __future__ import annotations
@@ -46,10 +46,10 @@ import numpy as np
 import yaml
 from scipy.signal import savgol_filter
 
-from examples.analysis.sysid.dataset import CHANNELS, Dataset, Window, load_dataset_tagged
-from examples.analysis.sysid.env import SYSID_PARAMS
-from examples.analysis.sysid.loss import CHANNEL_COEFFS, window_loss
-from examples.analysis.sysid.rollout import Rollout
+from gymkhana_sysid.dataset import CHANNELS, Dataset, Window, load_dataset_tagged
+from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.loss import CHANNEL_COEFFS, window_loss
+from gymkhana_sysid.rollout import Rollout
 
 
 def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirror: bool = False) -> None:
@@ -586,7 +586,7 @@ def _load_params(path: str | None) -> tuple[dict, str]:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(prog="python -m examples.analysis.sysid.validate")
+    p = argparse.ArgumentParser(prog="python -m gymkhana_sysid.validate")
     p.add_argument(
         "--bag",
         action="append",
@@ -607,7 +607,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--out-dir",
         default=None,
-        help="Default: figures/analysis/sysid/<bag_stem>/ (single-bag); required for multi-bag.",
+        help="Default: figures/<bag_stem>/ (single-bag); required for multi-bag.",
     )
     return p.parse_args(argv)
 
@@ -627,7 +627,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.out_dir:
         out_dir = Path(args.out_dir).resolve()
     else:
-        out_dir = (Path("figures") / "analysis" / "sysid" / bags[0].stem).resolve()
+        out_dir = (Path("figures") / bags[0].stem).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Per-bag loads carry source_bag stamping + their own n_candidates/drop stats.

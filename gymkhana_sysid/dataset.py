@@ -13,7 +13,7 @@ Each Window holds:
     drivetrain anchor (omega = rs_core_speed / R_w), and world-frame pose
     (x, y) stacked as `(N+1, 2)` for the integrated XY tracking channel.
 
-See docs/adr/0014-staged-sysid-with-frozen-tire-terms.md for the design decisions.
+See docs/adr/0001-staged-sysid-with-frozen-tire-terms.md for the design decisions.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import savgol_filter
 
-from examples.analysis.sysid.env import SYSID_PARAMS
+from gymkhana_sysid.env import SYSID_PARAMS
 
 CHANNELS = ("yaw_rate", "v_y", "a_x", "v_x", "omega", "pose", "yaw", "beta")
 

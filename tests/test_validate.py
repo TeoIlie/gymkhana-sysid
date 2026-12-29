@@ -1,4 +1,4 @@
-"""Unit tests for examples.analysis.sysid.validate helpers.
+"""Unit tests for gymkhana_sysid.validate helpers.
 
 Covers the metrics-writing layer:
 - `_format_per_bag_raw_mse_table`: column-sort independence, raw_MSE = contrib/coeff math.
@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import argparse
 
-from examples.analysis.sysid.dataset import CHANNELS, Dataset
-from examples.analysis.sysid.loss import CHANNEL_COEFFS
-from examples.analysis.sysid.validate import (
+from gymkhana_sysid.dataset import CHANNELS, Dataset
+from gymkhana_sysid.loss import CHANNEL_COEFFS
+from gymkhana_sysid.validate import (
     _format_continuity_lines,
     _format_per_bag_raw_mse_table,
     _write_metrics,

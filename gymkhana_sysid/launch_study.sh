@@ -14,17 +14,17 @@
 # Stage names come from STAGE_SPACES in search_spaces.py.
 #
 # Examples:
-#   ./launch_study.sh examples/analysis/bags/rosbag2_2026_05_04-17_54_17_100Hz.npz steer_lag
-#   ./launch_study.sh examples/analysis/bags/rosbag2_2026_05_04-17_54_17_100Hz.npz vehicle_dyn 4 125
-#   ./launch_study.sh examples/analysis/bags/rosbag2_2026_05_04-17_54_17_100Hz.npz fine_tune 4 500 \
-#       gymkhana/envs/params/f1tenth_std_optuna_vehicle_dyn.yaml
-#   ./launch_study.sh examples/analysis/bags/may26_set.txt vehicle_dyn 4 125
+#   ./launch_study.sh bags/rosbag2_2026_05_04-17_54_17_100Hz.npz steer_lag
+#   ./launch_study.sh bags/rosbag2_2026_05_04-17_54_17_100Hz.npz vehicle_dyn 4 125
+#   ./launch_study.sh bags/rosbag2_2026_05_04-17_54_17_100Hz.npz fine_tune 4 500 \
+#       results/rosbag2_2026_05_04-17_54_17_100Hz_vehicle_dyn.yaml
+#   ./launch_study.sh bags/may26_set.txt vehicle_dyn 4 125
 
 set -euo pipefail
 
-# Anchor all relative paths (studies/, wandb/) to the repo root so the layout
+# Anchor all relative paths (studies/, results/, wandb/) to the repo root so the layout
 # is the same regardless of where the script was invoked from.
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 if [[ $# -lt 2 ]]; then
@@ -73,7 +73,7 @@ for b in "${BAGS[@]}"; do
 done
 
 # Source of truth: STAGE_SPACES keys in search_spaces.py.
-VALID_STAGES=$(python -c "from examples.analysis.sysid.search_spaces import STAGE_SPACES; print(' '.join(STAGE_SPACES))")
+VALID_STAGES=$(python -c "from gymkhana_sysid.search_spaces import STAGE_SPACES; print(' '.join(STAGE_SPACES))")
 if ! [[ " $VALID_STAGES " == *" $STAGE "* ]]; then
     echo "Error: stage '$STAGE' not in STAGE_SPACES ($VALID_STAGES)" >&2
     exit 1
@@ -120,7 +120,7 @@ PIDS=()
 for ((i=1; i<=NUM_WORKERS; i++)); do
     LOG="studies/${NAME}_w${i}.log"
     echo "[worker $i] logging to $LOG"
-    python -m examples.analysis.sysid.study \
+    python -m gymkhana_sysid.study \
         "${BAG_FLAGS[@]}" --stage "$STAGE" --n-trials "$TRIALS_PER_WORKER" \
         --study-name "$NAME" \
         "${EXTRA_ARGS[@]}" \
@@ -161,4 +161,4 @@ echo "Waiting for workers..."
 # mid-run (which would also kill the dashboard via the EXIT trap).
 wait "${PIDS[@]}" || true
 echo "All workers done."
-echo "Best params YAML: gymkhana/envs/params/f1tenth_std_optuna_${STAGE}.yaml"
+echo "Best params YAML: results/${NAME}.yaml"

@@ -6,11 +6,11 @@ The untrimmed file is moved to bags/pre-trim/<stem>.npz first as a backup
 backup so the original is never lost).
 
 Usage:
-    python examples/analysis/trim_bag.py --bag /path/to/bag.npz --start 0 --end 1500
-    python examples/analysis/trim_bag.py --bag /path/to/bag.npz --end 1500          # keep start=0
-    python examples/analysis/trim_bag.py --bag /path/to/bag.npz --start 200         # keep end=last
-    python examples/analysis/trim_bag.py --bag /path/to/bag.npz --trim-tail 100     # drop last 100 timesteps (1s @ 100Hz)
-    python examples/analysis/trim_bag.py --bag /path/to/bag.npz --trim-head 50 --trim-tail 100
+    python -m gymkhana_sysid.trim_bag --bag /path/to/bag.npz --start 0 --end 1500
+    python -m gymkhana_sysid.trim_bag --bag /path/to/bag.npz --end 1500          # keep start=0
+    python -m gymkhana_sysid.trim_bag --bag /path/to/bag.npz --start 200         # keep end=last
+    python -m gymkhana_sysid.trim_bag --bag /path/to/bag.npz --trim-tail 100     # drop last 100 timesteps (1s @ 100Hz)
+    python -m gymkhana_sysid.trim_bag --bag /path/to/bag.npz --trim-head 50 --trim-tail 100
 """
 
 import argparse

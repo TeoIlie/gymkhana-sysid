@@ -1,4 +1,4 @@
-"""Tests for examples.analysis.sysid.search_spaces (Phase 3).
+"""Tests for gymkhana_sysid.search_spaces (Phase 3).
 
 Pure-function invariants — fast, no env construction.
 """
@@ -7,14 +7,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-import pytest
-
-pytest.importorskip("optuna", reason="needs the sysid group")
-
 from optuna.distributions import FloatDistribution
 
-from examples.analysis.sysid.env import SYSID_PARAMS
-from examples.analysis.sysid.search_spaces import (
+from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.search_spaces import (
     FINE_TUNE,
     STAGE_SPACES,
     STEER_LAG,
@@ -22,7 +18,7 @@ from examples.analysis.sysid.search_spaces import (
     VEHICLE_DYN,
     apply_trial_params,
 )
-from examples.analysis.sysid.sensitivity import FROZEN_PARAMS
+from gymkhana_sysid.sensitivity import FROZEN_PARAMS
 
 
 def test_search_keys_exist_in_sysid_params():

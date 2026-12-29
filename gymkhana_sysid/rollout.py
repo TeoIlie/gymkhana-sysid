@@ -5,7 +5,7 @@ Owns a single GKEnv instance configured for sim-vs-real replay and exposes a
 contract. Build once per worker; call `set_params(params)` between Optuna
 trials to hot-swap PAC2002 coefficients without rebuilding the env.
 
-See docs/adr/0014-staged-sysid-with-frozen-tire-terms.md for the design decisions.
+See docs/adr/0001-staged-sysid-with-frozen-tire-terms.md for the design decisions.
 """
 
 from __future__ import annotations
@@ -13,11 +13,11 @@ from __future__ import annotations
 from typing import Callable
 
 import numpy as np
-
-from examples.analysis.sysid.dataset import Window
-from examples.analysis.sysid.env import SYSID_PARAMS
 from gymkhana import drift_config
 from gymkhana.envs.gymkhana_env import GKEnv
+
+from gymkhana_sysid.dataset import Window
+from gymkhana_sysid.env import SYSID_PARAMS
 
 _SYSID_OVERRIDES: dict = {
     "num_agents": 1,

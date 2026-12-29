@@ -1,4 +1,4 @@
-"""Integration tests for examples.analysis.sysid.rollout.
+"""Integration tests for gymkhana_sysid.rollout.
 
 These tests construct a real GKEnv per module (slow) and replay synthetic
 windows — a constant-steer / constant-speed input at moderate speed that
@@ -26,12 +26,12 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
-
-from examples.analysis.sysid.dataset import CHANNELS, Dataset, Window, mirror_window
-from examples.analysis.sysid.env import SYSID_PARAMS
-from examples.analysis.sysid.loss import dataset_loss
-from examples.analysis.sysid.rollout import Rollout
 from gymkhana.envs.gymkhana_env import GKEnv
+
+from gymkhana_sysid.dataset import CHANNELS, Dataset, Window, mirror_window
+from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.loss import dataset_loss
+from gymkhana_sysid.rollout import Rollout
 
 DT = 0.01
 
@@ -154,7 +154,7 @@ def test_reset_seeds_wheel_omegas_from_init_state(rollout, window):
 
 
 def test_run_is_deterministic(rollout, window):
-    """Sampler-determinism invariant from OVERVIEW.md — same input must yield
+    """Sampler-determinism invariant — same input must yield
     bit-identical output, otherwise trial-to-trial noise masquerades as a bad
     parameter.
     """
@@ -202,7 +202,7 @@ def test_set_params_changes_output(rollout, window):
 
 
 def test_mirror_invariant_under_default_params(rollout, window):
-    """OVERVIEW.md mirror invariant — under STD's structural L/R symmetry,
+    """Mirror invariant — under STD's structural L/R symmetry,
     a mirrored window must produce sim signals that are sign-flipped on
     antisymmetric channels (yaw_rate, v_y) and identical on symmetric ones
     (v_x, a_x). Catches sign bugs in mirror_window or any future per-channel

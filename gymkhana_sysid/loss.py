@@ -23,7 +23,7 @@ Euclidean distance per timestep. The factor of ½ is silently absorbed into
 CHANNEL_COEFFS["pose"] (which is hand-tuned anyway), so no special-case
 branch is needed in window_loss.
 
-See docs/adr/0014-staged-sysid-with-frozen-tire-terms.md for the design decisions.
+See docs/adr/0001-staged-sysid-with-frozen-tire-terms.md for the design decisions.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from typing import Callable
 
 import numpy as np
 
-from examples.analysis.sysid.dataset import CHANNELS, Dataset, Window
+from gymkhana_sysid.dataset import CHANNELS, Dataset, Window
 
 # Per-channel coefficients combining importance and unit-scaling. Tuned so each
 # contribution lands on a comparable, unitless magnitude given typical drift-regime

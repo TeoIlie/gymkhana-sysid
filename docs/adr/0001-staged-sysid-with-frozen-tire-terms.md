@@ -1,7 +1,7 @@
-# 0014: System identification in stages, with shift and camber tire terms frozen
+# 0001: System identification in stages, with shift and camber tire terms frozen
 
 - **Status:** Accepted (2026-05)
-- **Code:** `examples/analysis/sysid/` (`search_spaces.py`, `loss.py`, `study.py`, `rollout.py`, `dataset.py`,
+- **Code:** `gymkhana_sysid/` (`search_spaces.py`, `loss.py`, `study.py`, `rollout.py`, `dataset.py`,
   `sensitivity.py`)
 
 ## Context
@@ -47,9 +47,9 @@ the error.
   the data.
 - The replay env builds on the public `drift_config()` preset, not the training config, so editing
   `gym_config.yaml` for an experiment can't change a study. It also pins `"domain_randomization": None`
-  ([0011](0011-domain-randomization-per-episode.md)).
+  ([Gym-Khana 0011](https://github.com/TeoIlie/Gym-Khana/blob/main/docs/adr/0011-domain-randomization-per-episode.md)).
 - Bounds and coefficients in the code are authoritative. The search spaces were reshaped after the sensitivity
-  report, so the report's stage names and bounds no longer match. The report is in git history:
-  `git show 12cf899:docs/plan/OPTUNA_SYS_ID_SENSITIVITY_REPORT.md`.
+  report, so the report's stage names and bounds no longer match. See the
+  [report](https://github.com/TeoIlie/Gym-Khana/blob/12cf899/docs/plan/OPTUNA_SYS_ID_SENSITIVITY_REPORT.md) in Gym-Khana's history.
 - The plan recorded that changing `T_steer` on a live env had no effect. That no longer applies
-  ([0010](0010-steering-lag-in-action-layer.md)), and `steer_lag` now searches it.
+  ([Gym-Khana 0010](https://github.com/TeoIlie/Gym-Khana/blob/main/docs/adr/0010-steering-lag-in-action-layer.md)), and `steer_lag` now searches it.

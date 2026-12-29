@@ -1,9 +1,9 @@
 """STD system identification — sensitivity sweep (Phase 2 archive + re-run tool).
 
-The Phase-2 analysis is locked (see docs/adr/0014-staged-sysid-with-frozen-tire-terms.md);
+The Phase-2 analysis is locked (see docs/adr/0001-staged-sysid-with-frozen-tire-terms.md);
 this module is the minimum viable tool to re-rank parameters on a new bag. The full
-report, with its rankings and coverage audit, is in git history:
-``git show 12cf899:docs/plan/OPTUNA_SYS_ID_SENSITIVITY_REPORT.md``.
+report, with its rankings and coverage audit, is in Gym-Khana's history:
+https://github.com/TeoIlie/Gym-Khana/blob/12cf899/docs/plan/OPTUNA_SYS_ID_SENSITIVITY_REPORT.md
 
 One-at-a-time perturbation of params around YAML defaults. Outputs a CSV
 and prints a console ranking. Plot/markdown report generation, coverage
@@ -12,8 +12,8 @@ maintained — bounds come from the report + physical priors.
 
 Usage::
 
-    python -m examples.analysis.sysid.sensitivity \\
-        --bag examples/analysis/bags/<bag>.npz \\
+    python -m gymkhana_sysid.sensitivity \\
+        --bag bags/<bag>.npz \\
         [--candidates stage12|vehicle_dyn|frozen] \\
         [--mode multiplicative|absolute] \\
         [--deltas -0.5,-0.25,0,0.25,0.5]
@@ -26,10 +26,10 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Sequence
 
-from examples.analysis.sysid.dataset import CHANNELS, Dataset
-from examples.analysis.sysid.env import SYSID_PARAMS
-from examples.analysis.sysid.loss import dataset_loss
-from examples.analysis.sysid.rollout import Rollout
+from gymkhana_sysid.dataset import CHANNELS, Dataset
+from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.loss import dataset_loss
+from gymkhana_sysid.rollout import Rollout
 
 DELTAS_DEFAULT: tuple[float, ...] = (-0.50, -0.25, -0.10, 0.0, +0.10, +0.25, +0.50)
 
@@ -74,7 +74,7 @@ FINE_TUNE_CANDIDATES: tuple[str, ...] = (
     "tire_r_vy5",
 )
 
-# Permanently frozen per OVERVIEW (camber-coupled + pure-shift). Routed through
+# Permanently frozen (camber-coupled + pure-shift). Routed through
 # the audit gate; never promoted to the Optuna search space.
 FROZEN_PARAMS: frozenset[str] = frozenset(
     {
@@ -211,14 +211,14 @@ if __name__ == "__main__":
     import csv
     from pathlib import Path
 
-    from examples.analysis.sysid.dataset import load_dataset
+    from gymkhana_sysid.dataset import load_dataset
 
     parser = argparse.ArgumentParser(description="Sysid sensitivity sweep")
     parser.add_argument("--bag", required=True, help="Path to NPZ bag")
     parser.add_argument("--candidates", choices=tuple(CANDIDATE_GROUPS), default="stage1")
     parser.add_argument("--mode", choices=("multiplicative", "absolute"), default="multiplicative")
     parser.add_argument("--deltas", default=None, help=f"CSV deltas (default: {DELTAS_DEFAULT})")
-    parser.add_argument("--out-csv", default=None, help="Default: figures/analysis/sysid/sensitivity/<bag>/sweep.csv")
+    parser.add_argument("--out-csv", default=None, help="Default: figures/sensitivity/<bag>/sweep_<candidates>.csv")
     parser.add_argument(
         "--mirror",
         action=argparse.BooleanOptionalAction,
@@ -235,7 +235,7 @@ if __name__ == "__main__":
     out_csv = (
         Path(args.out_csv)
         if args.out_csv
-        else (Path("figures/analysis/sysid/sensitivity") / bag_path.stem / f"sweep_{args.candidates}.csv")
+        else (Path("figures/sensitivity") / bag_path.stem / f"sweep_{args.candidates}.csv")
     )
     out_csv.parent.mkdir(parents=True, exist_ok=True)
 

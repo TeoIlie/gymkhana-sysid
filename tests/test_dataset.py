@@ -1,4 +1,4 @@
-"""Unit tests for examples.analysis.sysid.dataset.
+"""Unit tests for gymkhana_sysid.dataset.
 
 Covers window construction, filtering (low-speed mask, NaN guard), variance
 computation, and the mirror transform. Uses synthetic NPZ bags so tests run
@@ -14,13 +14,13 @@ import numpy as np
 import pytest
 from scipy.signal import savgol_filter
 
-from examples.analysis.sysid.dataset import (
+from gymkhana_sysid.dataset import (
     load_dataset,
     load_dataset_tagged,
     load_datasets,
     mirror_window,
 )
-from examples.analysis.sysid.env import SYSID_PARAMS
+from gymkhana_sysid.env import SYSID_PARAMS
 
 from .conftest import make_npz as _make_npz
 

@@ -1,4 +1,4 @@
-"""Tests for examples.analysis.sysid.sensitivity (sweep plumbing).
+"""Tests for gymkhana_sysid.sensitivity (sweep plumbing).
 
 Three core invariants:
   1. Frozen params not in main candidate list (static guarantee).
@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from examples.analysis.sysid.env import SYSID_PARAMS
-from examples.analysis.sysid.loss import dataset_loss
-from examples.analysis.sysid.sensitivity import (
+from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.loss import dataset_loss
+from gymkhana_sysid.sensitivity import (
     FROZEN_PARAMS,
     STAGE1_CANDIDATES,
     VEHICLE_DYN_CANDIDATES,
@@ -42,8 +42,8 @@ def test_run_sweep_rejects_frozen_param_without_opt_in():
 def test_delta_zero_reproduces_baseline(synthetic_bag_npz):
     """For every candidate, δ=0 yields the same loss as a clean dataset_loss
     call — catches accidental param mutation across iterations."""
-    from examples.analysis.sysid.dataset import load_dataset
-    from examples.analysis.sysid.rollout import Rollout
+    from gymkhana_sysid.dataset import load_dataset
+    from gymkhana_sysid.rollout import Rollout
 
     ds = load_dataset(synthetic_bag_npz, mirror=False, window_length_s=1.0, stride_s=5.0)
     with Rollout() as r:

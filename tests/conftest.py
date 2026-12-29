@@ -74,6 +74,6 @@ def synthetic_bag_npz(tmp_path_factory):
 @pytest.fixture(scope="module")
 def synthetic_dataset(synthetic_bag_npz):
     """Module-scoped dataset loaded from the synthetic bag."""
-    from examples.analysis.sysid.dataset import load_dataset
+    from gymkhana_sysid.dataset import load_dataset
 
     return load_dataset(synthetic_bag_npz, mirror=False)
