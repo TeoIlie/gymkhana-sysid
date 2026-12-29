@@ -17,7 +17,7 @@
    "trace_sha": "a15cca5c18e0257a8eff5ba8a971c1a6f6bea6122697a784730441993ef5f09b",
    "debug_sha": "1f3bbbb1ac9e34b6af79f0eac546dd5f8cec38c9813679de5b700eb31130f2a1"
   },
-  "set1/printed_covers": {
+  "set1/covers_v2": {
    "windows": 229,
    "loss": 4.169467530898309,
    "per_channel": {
@@ -49,7 +49,7 @@
    "trace_sha": "fe3e1b22444b030270da920a52bcf6692844bf2cf930c56f84d95c72dad0b675",
    "debug_sha": "95372a67b7a980f3f042e5eedcce3227e53cce14586b067fa762db714993c5a3"
   },
-  "set2/printed_covers": {
+  "set2/covers_v2": {
    "windows": 249,
    "loss": 5.562573135816852,
    "per_channel": {
@@ -81,7 +81,7 @@
    "trace_sha": "9be72b9b38ea70a8166535936a38946c30e3cae39032fbe6a0fc59d9fa2ee0b0",
    "debug_sha": "1f3bbbb1ac9e34b6af79f0eac546dd5f8cec38c9813679de5b700eb31130f2a1"
   },
-  "set3/printed_covers": {
+  "set3/covers_v2": {
    "windows": 287,
    "loss": 3.2760925681584183,
    "per_channel": {
@@ -113,7 +113,7 @@
    "trace_sha": "1fef01f5e7890ed1f52f3e4285b404a5479dd5103d1ecf24d4a21ab89120cd88",
    "debug_sha": "1f3bbbb1ac9e34b6af79f0eac546dd5f8cec38c9813679de5b700eb31130f2a1"
   },
-  "set4/printed_covers": {
+  "set4/covers_v2": {
    "windows": 257,
    "loss": 3.686941005805799,
    "per_channel": {

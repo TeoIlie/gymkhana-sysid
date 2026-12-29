@@ -23,7 +23,7 @@ from gymkhana_sysid.rollout import Rollout
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BASELINE = Path(__file__).with_name("baseline.json")
-PARAM_SETS = {"f1tenth_std": "f1tenth_std.yaml", "printed_covers": "f1tenth_std_printed_covers.yaml"}
+PARAM_SETS = {"f1tenth_std": "f1tenth_std.yaml", "covers_v2": "f1tenth_std_covers_v2.yaml"}
 REL_TOL = 1e-6
 
 
