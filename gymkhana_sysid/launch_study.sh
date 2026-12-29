@@ -5,7 +5,8 @@
 #   ./launch_study.sh <bag.npz|bags.txt> <stage> [num_workers] [trials_per_worker] [base_params.yaml]
 #
 # First arg is either a single .npz bag, or a .txt file containing one NPZ
-# path per line (blank lines and `#`-comments ignored). With a .txt file, the
+# path per line (blank lines and `#`-comments ignored; relative paths are
+# resolved against the list file's folder). With a .txt file, the
 # study name is derived from the list filename stem, and every worker gets all
 # bags via repeated --bag flags.
 #
@@ -53,6 +54,7 @@ if [[ "$BAG_ARG" == *.txt ]]; then
         line="${line#"${line%%[![:space:]]*}"}"
         line="${line%"${line##*[![:space:]]}"}"
         [[ -z "$line" || "$line" == \#* ]] && continue
+        if [[ "$line" != /* ]]; then line="$(dirname "$BAG_ARG")/$line"; fi
         BAGS+=("$line")
     done < "$BAG_ARG"
     if [[ ${#BAGS[@]} -eq 0 ]]; then
