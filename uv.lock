@@ -515,7 +515,7 @@ wheels = [
 [[package]]
 name = "gymkhana"
 version = "2.0.0"
-source = { path = ".wheels/gymkhana-2.0.0-py3-none-any.whl" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "gymnasium" },
     { name = "numba" },
@@ -533,25 +533,10 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/7c/1b/e3923dd60b571c1ea7bf4735d12671e66e341953b9e0858dc818a4639c98/gymkhana-2.0.0.tar.gz", hash = "sha256:d40c056202a4cbc5b2936c253bbe99db27e17798cce239a79046844d381a98a2", size = 136844, upload-time = "2026-12-29T15:27:29.397Z" }
 wheels = [
-    { filename = "gymkhana-2.0.0-py3-none-any.whl", hash = "sha256:91aa39a7a05ba284ece25fabb8cb18518fdb9c02ba2e95b9371d0a51dbb26448" },
+    { url = "https://files.pythonhosted.org/packages/d3/ab/a3d36a70971d1b928f428b3d7e63112f8c7eaf9049976a9a0e6cfac29ddc/gymkhana-2.0.0-py3-none-any.whl", hash = "sha256:737bd15fdf4bda25b4aeae7e1b4e72abcacf5dc08122a8a8f5e30da3bd4fe3cb", size = 152224, upload-time = "2026-12-29T15:27:27.968Z" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "gymnasium", specifier = ">=0.29.1,<0.30" },
-    { name = "numba", specifier = ">=0.57" },
-    { name = "numpy", specifier = ">=1.22" },
-    { name = "onnxruntime", marker = "extra == 'inference'", specifier = ">=1.12,<1.24" },
-    { name = "opencv-python-headless", specifier = ">=4.9.0.80,<5" },
-    { name = "pillow", specifier = ">=9.1" },
-    { name = "pygame", specifier = ">=2.5.2,<3" },
-    { name = "pyqt6", specifier = ">=6.7.1,<7" },
-    { name = "pyqtgraph", specifier = ">=0.13.7,<0.14" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "scipy", specifier = ">=1.8" },
-]
-provides-extras = ["inference"]
 
 [[package]]
 name = "gymkhana-sysid"
@@ -586,7 +571,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cmaes", specifier = ">=0.13.0,<0.14" },
-    { name = "gymkhana", path = ".wheels/gymkhana-2.0.0-py3-none-any.whl" },
+    { name = "gymkhana", specifier = ">=2.0,<3" },
     { name = "matplotlib", specifier = ">=3.8.2,<4" },
     { name = "numpy", specifier = ">=1.22" },
     { name = "optuna", specifier = ">=4.8.0,<5" },

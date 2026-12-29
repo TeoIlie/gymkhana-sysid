@@ -8,9 +8,6 @@
 /figures/
 wandb/
 
-# Locally built gymkhana wheels
-/.wheels/
-
 # Python
 .venv/
 __pycache__/
