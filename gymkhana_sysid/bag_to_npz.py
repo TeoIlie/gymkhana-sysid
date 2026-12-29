@@ -25,6 +25,7 @@ Arrays in the NPZ:
     rs_odom_x, rs_odom_y, rs_odom_vx   wheel odometry [m, m, m/s], if /odom was recorded
 
 Commands and VESC speed hold their last value; everything else is linearly interpolated.
+Messages with NaN or infinite values are dropped. Odometry is NaN outside the time it was recorded.
 Times are when the recorder received each message, not the header stamps.
 """
 
@@ -175,8 +176,7 @@ def find_bags(root: Path) -> list[Path]:
 def read_bag(bag_dir: Path) -> Signals:
     from rosbags.highlevel import AnyReader
 
-    times: dict[str, list[float]] = {}
-    values: dict[str, dict[str, list[float]]] = {}
+    rows: dict[str, list[list[float]]] = {}
     with AnyReader([bag_dir], default_typestore=humble_typestore()) as reader:
         connections = [c for c in reader.connections if c.topic in _TOPICS]
         for c in connections:
@@ -184,19 +184,21 @@ def read_bag(bag_dir: Path) -> Signals:
             if c.msgtype != expected:
                 raise ValueError(f"{c.topic} has type {c.msgtype}, expected {expected}")
         # An empty connection list would mean "every topic" to rosbags.
-        for connection, timestamp, raw in reader.messages(connections) if connections else ():
-            topic = connection.topic
-            msg = reader.deserialize(raw, connection.msgtype)
-            fields = _TOPICS[topic][1]
-            times.setdefault(topic, []).append(timestamp * 1e-9)
-            columns = values.setdefault(topic, {name: [] for name in fields})
-            for name, get in fields.items():
-                columns[name].append(get(msg))
+        for c, timestamp, raw in reader.messages(connections) if connections else ():
+            msg = reader.deserialize(raw, c.msgtype)
+            values = [get(msg) for get in _TOPICS[c.topic][1].values()]
+            rows.setdefault(c.topic, []).append([timestamp * 1e-9, *values])
 
-    return {
-        topic: {"t": np.array(times[topic]), **{k: np.array(v, dtype=float) for k, v in values[topic].items()}}
-        for topic in times
-    }
+    signals: Signals = {}
+    for topic, topic_rows in rows.items():
+        table = np.array(topic_rows, dtype=float)
+        # One NaN yaw would make every later yaw NaN when unwrapped.
+        finite = np.isfinite(table).all(axis=1)
+        if not finite.all():
+            print(f"  WARN: dropped {(~finite).sum()} {topic} message(s) with NaN or infinite values")
+        if finite.any():
+            signals[topic] = dict(zip(["t", *_TOPICS[topic][1]], table[finite].T))
+    return signals
 
 
 def derive(signals: Signals) -> Signals:
@@ -235,7 +237,8 @@ def resample(signals: Signals) -> tuple[dict[str, np.ndarray], float]:
         return signals[topic][name][np.searchsorted(t, grid, side="right") - 1]
 
     def interp(topic: str, name: str) -> np.ndarray:
-        return np.interp(grid, signals[topic]["t"], signals[topic][name])
+        # Only the optional /odom can miss part of the grid; do not make up values there.
+        return np.interp(grid, signals[topic]["t"], signals[topic][name], left=np.nan, right=np.nan)
 
     arrays = {
         "t": grid - grid[0],
@@ -269,10 +272,11 @@ def check(signals: Signals, arrays: dict[str, np.ndarray], t0: float) -> list[st
             continue
         if duration < 0.5 * span:
             warnings.append(f"only {duration:.2f} s of the {span:.2f} s of {topic} overlaps the other topics")
-        used = t[(t >= t0 - DT) & (t <= t0 + duration + DT)]
-        gaps = np.diff(used)
+        # Every gap that overlaps the output, including one that starts before it or ends after it.
+        overlaps = (t[1:] > t0) & (t[:-1] < t0 + duration)
+        gaps = np.where(overlaps, np.diff(t), 0.0)
         if len(gaps) and gaps.max() > MAX_GAP_S:
-            at = used[np.argmax(gaps)] - t0
+            at = max(t[np.argmax(gaps)] - t0, 0.0)
             warnings.append(f"{topic} has a {gaps.max():.2f} s gap at t = {at:.2f} s, filled by resampling")
 
     pose = signals[POSE_TOPIC]
@@ -288,10 +292,17 @@ def check(signals: Signals, arrays: dict[str, np.ndarray], t0: float) -> list[st
     if peak_cmd > 0.1 and peak_vx < 0.3 * peak_cmd:
         warnings.append(f"the car barely moved: peak speed {peak_vx:.2f} m/s for a {peak_cmd:.2f} m/s command")
 
+    # Mocap velocities spike when tracking jumps, and the pipeline would fit the spike.
+    speed = np.hypot(arrays["vicon_body_vx"], arrays["vicon_body_vy"])
+    plausible = 2.0 * max(peak_cmd, np.abs(arrays["rs_core_speed"]).max(), 1.0)
+    if speed.max() > plausible:
+        at = arrays["t"][np.argmax(speed)]
+        warnings.append(f"mocap speed spikes to {speed.max():.1f} m/s at t = {at:.2f} s, likely a tracking jump")
+
     for warning in warnings:
         print(f"  WARN: {warning}")
     if not warnings:
-        print("  PASS: no gaps, resampling errors or missing motion")
+        print("  PASS: no gaps, resampling errors, speed spikes or missing motion")
     return warnings
 
 

@@ -89,8 +89,11 @@ def _message(store, topic, t):
     )
 
 
-def write_bag(path, *, skip=(), start=None, drop=None, storage=StoragePlugin.SQLITE3):
-    """Write a bag. ``start`` delays a topic; ``drop`` removes one between two times."""
+def write_bag(path, *, skip=(), start=None, drop=None, nan_at=None, storage=StoragePlugin.SQLITE3):
+    """Write a bag. ``start`` delays a topic; ``drop`` removes one between two times.
+
+    ``nan_at`` makes the first pose and twist at or after that time NaN.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     store = humble_typestore()
     with Writer(path, version=9, storage_plugin=storage) as writer:
@@ -105,7 +108,13 @@ def write_bag(path, *, skip=(), start=None, drop=None, storage=StoragePlugin.SQL
                     continue
                 if drop and topic == drop[0] and drop[1] < t < drop[2]:
                     continue
-                data = store.serialize_cdr(_message(store, topic, t), msgtype)
+                msg = _message(store, topic, t)
+                if nan_at is not None and nan_at <= t < nan_at + 1 / rate:
+                    if topic == POSE_TOPIC:
+                        msg.pose.orientation.z = np.nan
+                    elif topic == TWIST_TOPIC:
+                        msg.twist.linear.x = np.nan
+                data = store.serialize_cdr(msg, msgtype)
                 writer.write(connection, T0_NS + round(t * 1e9), data)
     return path
 
@@ -205,6 +214,43 @@ def test_check_reports_mocap_dropout(tmp_path):
     gappy = derive(read_bag(write_bag(tmp_path / "gappy", drop=(POSE_TOPIC, 1.0, 1.5))))
     (warning,) = check(gappy, *resample(gappy))
     assert POSE_TOPIC in warning and "gap at t = 1.00" in warning
+
+
+@pytest.mark.parametrize("late, drop", [(1.2, (1.0, 1.5)), (None, (4.0, 4.9))])
+def test_check_reports_dropout_across_the_window_edge(tmp_path, late, drop):
+    """The gap starts before the output does, or ends after it."""
+    start = {CMD_TOPIC: late} if late else None
+    bag = write_bag(tmp_path / "bag", start=start, drop=(POSE_TOPIC, *drop))
+    signals = derive(read_bag(bag))
+    if not late:  # commands stop inside the gap
+        cmd = signals[CMD_TOPIC]
+        keep = cmd["t"] - T0_NS * 1e-9 < 4.5
+        signals[CMD_TOPIC] = {name: column[keep] for name, column in cmd.items()}
+    warnings = check(signals, *resample(signals))
+    assert any(POSE_TOPIC in w and "gap at" in w for w in warnings)
+
+
+def test_check_reports_mocap_speed_spike(tmp_path):
+    signals = derive(read_bag(write_bag(tmp_path / "bag")))
+    twist = signals[TWIST_TOPIC]
+    twist["body_vx"][np.abs(twist["t"] - T0_NS * 1e-9 - 2.0) < 0.02] = 60.0
+    (warning,) = check(signals, *resample(signals))
+    assert "spikes to 60.0 m/s" in warning
+
+
+def test_nan_messages_are_dropped(tmp_path, capsys):
+    arrays, _ = _convert_arrays(write_bag(tmp_path / "bag", nan_at=2.0))
+    out = capsys.readouterr().out
+    assert f"dropped 1 {POSE_TOPIC}" in out and f"dropped 1 {TWIST_TOPIC}" in out
+    np.testing.assert_allclose(arrays["vicon_yaw"], _yaw(arrays["t"]), atol=1e-5)
+    np.testing.assert_allclose(arrays["vicon_body_vx"], VX, atol=1e-3)
+
+
+def test_late_odom_is_nan_before_it_starts(tmp_path):
+    arrays, _ = _convert_arrays(write_bag(tmp_path / "bag", start={ODOM_TOPIC: 2.0}))
+    before = arrays["t"] < 1.99
+    assert np.isnan(arrays["rs_odom_x"][before]).all()
+    assert np.isfinite(arrays["rs_odom_x"][arrays["t"] > 2.01]).all()
 
 
 def test_output_loads_in_the_pipeline(tmp_path):
