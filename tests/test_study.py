@@ -174,3 +174,20 @@ def test_main_requires_study_name_for_multi_bag(tmp_path, synthetic_bag_npz):
                 "1",
             ]
         )
+
+
+# ---------- CLI end to end: outputs land where asked and carry provenance ----------
+
+
+def test_main_writes_yaml_and_records_gymkhana_version(tmp_path, synthetic_bag_npz, monkeypatch):
+    from gymkhana_sysid.env import GYMKHANA_VERSION
+    from gymkhana_sysid.study import main
+
+    monkeypatch.setenv("WANDB_MODE", "disabled")
+    journal, out_yaml = tmp_path / "s.journal", tmp_path / "out.yaml"
+    argv = ["--bag", synthetic_bag_npz, "--stage", "steer_lag", "--n-trials", "1", "--study-name", "s"]
+    assert main([*argv, "--storage", str(journal), "--out-yaml", str(out_yaml)]) == 0
+
+    assert f"# gymkhana: {GYMKHANA_VERSION}\n" in out_yaml.read_text()
+    assert set(yaml.safe_load(out_yaml.read_text())) == set(SYSID_PARAMS)
+    assert build_study("s", journal, seed=0).user_attrs["gymkhana_version"] == GYMKHANA_VERSION

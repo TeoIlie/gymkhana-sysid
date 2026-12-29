@@ -41,7 +41,7 @@ from optuna.storages import JournalStorage
 from optuna.storages.journal import JournalFileBackend
 
 from gymkhana_sysid.dataset import Dataset, load_datasets
-from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.env import GYMKHANA_VERSION, SYSID_PARAMS
 from gymkhana_sysid.loss import dataset_loss
 from gymkhana_sysid.rollout import Rollout
 from gymkhana_sysid.search_spaces import STAGE_SPACES, apply_trial_params
@@ -223,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     # without the wandb run or the output YAML alongside.
     study.set_user_attr("bags", [str(b) for b in bags])
     study.set_user_attr("stage", args.stage)
+    study.set_user_attr("gymkhana_version", GYMKHANA_VERSION)
 
     wandb_init_kwargs = dict(
         project=WANDB_PROJECT,
@@ -237,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
             "n_trials": args.n_trials,
             "seed": SEED,
             "mirror": args.mirror,
+            "gymkhana_version": GYMKHANA_VERSION,
             "search_space": {k: [d.low, d.high] for k, d in space.items()},
         },
     )
@@ -269,6 +271,7 @@ def main(argv: list[str] | None = None) -> int:
         f"# stage: {args.stage}\n"
         f"# base_params: {base_params_label}\n"
         f"# study: {name} (journal: {journal_path})\n"
+        f"# gymkhana: {GYMKHANA_VERSION}\n"
         f"# seed: {SEED}\n"
         f"# n_trials: {len(study.trials)}\n"
         f"# best_value: {study.best_value}\n"
