@@ -514,7 +514,7 @@ wheels = [
 
 [[package]]
 name = "gymkhana"
-version = "2.0.0"
+version = "2.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "gymnasium" },
@@ -533,9 +533,9 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/1b/e3923dd60b571c1ea7bf4735d12671e66e341953b9e0858dc818a4639c98/gymkhana-2.0.0.tar.gz", hash = "sha256:d40c056202a4cbc5b2936c253bbe99db27e17798cce239a79046844d381a98a2", size = 136844, upload-time = "2026-12-29T15:27:29.397Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/35/edc42f71cb87dcb86edeb17656670e6d3feed4e3ab16b35ff2412fa20006/gymkhana-2.0.1.tar.gz", hash = "sha256:73c10902f2872b335eb7cd14f4e57c6c87c2545eab5d7b601b414c79263dd0b6", size = 136866, upload-time = "2026-12-29T16:12:05.569Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d3/ab/a3d36a70971d1b928f428b3d7e63112f8c7eaf9049976a9a0e6cfac29ddc/gymkhana-2.0.0-py3-none-any.whl", hash = "sha256:737bd15fdf4bda25b4aeae7e1b4e72abcacf5dc08122a8a8f5e30da3bd4fe3cb", size = 152224, upload-time = "2026-12-29T15:27:27.968Z" },
+    { url = "https://files.pythonhosted.org/packages/70/c5/070dfa0b01e448d5e8d4685c69a50afedc94718f43d1f24d3bcb7172a634/gymkhana-2.0.1-py3-none-any.whl", hash = "sha256:54613c748192d8bab803846465673f03b365617a12e2637750a734111b0c40be", size = 152236, upload-time = "2026-12-29T16:12:04.269Z" },
 ]
 
 [[package]]
@@ -571,7 +571,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cmaes", specifier = ">=0.13.0,<0.14" },
-    { name = "gymkhana", specifier = ">=2.0,<3" },
+    { name = "gymkhana", specifier = ">=2.0.1,<3" },
     { name = "matplotlib", specifier = ">=3.8.2,<4" },
     { name = "numpy", specifier = ">=1.22" },
     { name = "optuna", specifier = ">=4.8.0,<5" },
