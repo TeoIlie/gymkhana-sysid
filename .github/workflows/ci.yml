@@ -35,4 +35,8 @@ jobs:
 
       - run: uv sync --locked
 
+      # Parallel test workers would otherwise all download the map at once and read it half-extracted
+      - name: Download the map
+        run: uv run --no-sync python -c "from gymkhana.envs.track import Track; Track.from_track_name('Spielberg_blank')"
+
       - run: uv run --no-sync pytest -n logical
