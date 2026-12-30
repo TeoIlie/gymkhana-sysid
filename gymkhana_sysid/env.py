@@ -1,10 +1,8 @@
 """Shared anchor for the STD parameter dict used across the sysid module.
 
-Both `dataset.py` (needs `R_w` to convert VESC `rs_core_speed` [m/s] into
-wheel angular speed [rad/s] for the 9-wide `init_state`) and `rollout.py`
-(passes the dict to `GKEnv` as `config["params"]`) must reference the
-**same** `R_w`. If they diverge, every reset spawns the sim at
-`omega ≠ v/R_w` and tire params silently absorb the synthetic mismatch.
+The default `R_w` applies to the initial view of a recorded window. Replay,
+loss and validation use the tested wheel radius to convert the original
+VESC speed from m/s to rad/s, including when one study reuses the same bag.
 
 The starting parameters are this repo's own copy, not `GKEnv`'s defaults, so
 upgrading gymkhana can't change a study's baseline.

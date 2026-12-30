@@ -176,6 +176,40 @@ def test_a_x_is_finite_diff_of_v_x(rollout, window):
 # ---------- set_params ----------
 
 
+def test_reused_windows_follow_trial_wheel_radius(tmp_path):
+    from gymkhana_sysid.dataset import load_dataset
+    from gymkhana_sysid.loss import CHANNEL_COEFFS
+    from tests.conftest import make_npz
+
+    # VESC speed deliberately differs from body speed. Use a ramp to check all
+    # samples in the target, not just the initial state.
+    path = tmp_path / "wheels.npz"
+    speed = np.linspace(2.0, 2.25, 151)
+    make_npz(str(path), n=len(speed), speed=2.0, rs_core_speed=speed)
+    dataset = load_dataset(str(path), mirror=True)
+    assert len(dataset.windows) == 2
+    saved = [(w.init_state.copy(), w.real_omega.copy()) for w in dataset.windows]
+    with Rollout(params={**SYSID_PARAMS, "R_w": 0.0466}) as r:
+        for i, radius in enumerate((0.0466, 0.05, SYSID_PARAMS["R_w"], 0.0466)):
+            if i:
+                r.set_params({**SYSID_PARAMS, "R_w": radius})
+            expected = speed / radius
+            errors = []
+            for w in dataset.windows:
+                sim = r.run(w)
+                debug = r.run_debug(w)
+                assert debug["omega_front"][0] == pytest.approx(expected[0])
+                assert debug["omega_rear"][0] == pytest.approx(expected[0])
+                assert sim["omega"][0] == pytest.approx(expected[0])
+                errors.append(np.mean((sim["omega"] - expected) ** 2))
+            _, losses = dataset_loss(r.run, dataset, warmup_s=0.0)
+            assert losses["omega"] == pytest.approx(CHANNEL_COEFFS["omega"] * np.mean(errors))
+
+    for w, (initial, target) in zip(dataset.windows, saved):
+        np.testing.assert_array_equal(w.init_state, initial)
+        np.testing.assert_array_equal(w.real_omega, target)
+
+
 def test_set_params_changes_output(rollout, window):
     """Hot-swap must actually rebuild the simulator's params; otherwise every
     Optuna trial would silently score the same baseline rollout.

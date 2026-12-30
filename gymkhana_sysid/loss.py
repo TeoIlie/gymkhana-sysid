@@ -32,7 +32,7 @@ from typing import Callable
 
 import numpy as np
 
-from gymkhana_sysid.dataset import CHANNELS, Dataset, Window
+from gymkhana_sysid.dataset import CHANNELS, Dataset, RolloutSignals, Window
 
 # Per-channel coefficients combining importance and unit-scaling. Tuned so each
 # contribution lands on a comparable, unitless magnitude given typical drift-regime
@@ -72,7 +72,10 @@ def window_loss(
     per_channel: dict[str, float] = {}
     weighted_total = 0.0
     for ch in CHANNELS:
-        real_full = getattr(window, f"real_{ch}")
+        if ch == "omega" and isinstance(sim, RolloutSignals):
+            real_full = window.omega_target(sim.wheel_radius)
+        else:
+            real_full = getattr(window, f"real_{ch}")
         sim_full = sim[ch]
         assert sim_full.shape == real_full.shape, (
             f"sim[{ch!r}] shape {sim_full.shape} does not match real shape {real_full.shape}"

@@ -7,7 +7,8 @@ copies to neutralize left/right asymmetry in the data.
 Each Window holds:
   - the 9-element STD user state at t0 (`[x, y, delta, v, yaw, yaw_rate,
     beta, omega_front, omega_rear]`), with wheel angular velocities seeded
-    from VESC `rs_core_speed/R_w` (AWD: same scalar to both wheels),
+    from VESC `rs_core_speed/R_w` (AWD: same scalar to both wheels). Keep
+    the recorded m/s as well so each trial can apply its own radius,
   - the command sequence to replay (cmd_steer, cmd_speed),
   - the real signals to score against: body-frame (v_x, v_y, yaw_rate, a_x),
     drivetrain anchor (omega = rs_core_speed / R_w), and world-frame pose
@@ -60,6 +61,30 @@ class Window:
     # by load_dataset directly (back-compat); stamped by load_dataset_tagged /
     # load_datasets so multi-bag callers can group windows by origin.
     source_bag: str = ""
+    # Keep the measurement in m/s. Hand-built windows can supply explicit
+    # angular speeds instead, as before.
+    rs_core_speed: np.ndarray | None = None
+
+    def initial_state(self, wheel_radius: float) -> np.ndarray:
+        """Use this run's radius without editing the state shared by later trials."""
+        if self.rs_core_speed is None:
+            return self.init_state
+        state = self.init_state.copy()
+        state[7:9] = self.rs_core_speed[0] / wheel_radius
+        return state
+
+    def omega_target(self, wheel_radius: float) -> np.ndarray:
+        if self.rs_core_speed is None:
+            return self.real_omega
+        return self.rs_core_speed / wheel_radius
+
+
+class RolloutSignals(dict[str, np.ndarray]):
+    """Keep the replay radius with its signals, outside the scored channel keys."""
+
+    def __init__(self, channels: dict[str, np.ndarray], wheel_radius: float):
+        super().__init__(channels)
+        self.wheel_radius = wheel_radius
 
 
 @dataclass(frozen=True)
@@ -86,6 +111,7 @@ def mirror_window(w: Window) -> Window:
         real_yaw_rate=-w.real_yaw_rate,
         real_a_x=w.real_a_x.copy(),
         real_omega=w.real_omega.copy(),
+        rs_core_speed=None if w.rs_core_speed is None else w.rs_core_speed.copy(),
         real_pose=w.real_pose * _MIRROR_POSE_SIGNS,
         real_yaw=-w.real_yaw,
         real_beta=-w.real_beta,
@@ -120,8 +146,10 @@ def load_dataset(
             "re-export the bag with rs_core_speed included."
         )
     # AWD assumption: a single VESC scalar seeds both omega_front and omega_rear.
-    # R_w must match what `Rollout` passes to GKEnv; both pull from SYSID_PARAMS.
-    omega_full = data["rs_core_speed"] / SYSID_PARAMS["R_w"]
+    # init_state and real_omega retain the default-radius view for callers
+    # inspecting a bag before a rollout has been selected.
+    rs_core_speed = data["rs_core_speed"]
+    omega_full = rs_core_speed / SYSID_PARAMS["R_w"]
 
     n_total = len(t)
     n_steps = int(round(window_length_s / dt))
@@ -187,6 +215,7 @@ def load_dataset(
                 real_yaw_rate=rr.astype(float),
                 real_a_x=rax.astype(float),
                 real_omega=romega.astype(float),
+                rs_core_speed=rs_core_speed[t0 : end + 1].copy(),
                 real_pose=rpose.astype(float),
                 real_yaw=ryaw.astype(float),
                 real_beta=rbeta.astype(float),

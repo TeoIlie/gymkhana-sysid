@@ -60,9 +60,9 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 
 - **Starting parameters** are `gymkhana_sysid/params/f1tenth_std.yaml`, loaded as `SYSID_PARAMS`, deliberately not
   gymkhana's own defaults. Editing this file changes every study's baseline.
-- **`R_w` (wheel radius):** `dataset.py` always converts wheel speed to `omega` with `SYSID_PARAMS["R_w"]`, for both
-  the initial state and the scored signal. The rollout uses the trial's or `--params` file's `R_w`, which can differ
-  because `vehicle_dyn` searches it.
+- **`R_w` (wheel radius):** windows retain VESC speed in m/s. Replay and scoring convert with the tested radius.
+  Return the original `RolloutSignals` from wrappers so the loss can use that radius even after a parameter swap.
+  A plain dict and windows built with explicit angular speeds retain their original behaviour.
 - **Adding a loss channel** touches `CHANNELS`, a `real_<channel>` field on `Window`, and `mirror_window` in
   `dataset.py`; the output of `Rollout.run`; `CHANNEL_COEFFS` (and `_ANGULAR_CHANNELS` for angles) in `loss.py`; and
   `_debug_to_loss_sim` in `validate.py`.

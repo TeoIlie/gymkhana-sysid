@@ -46,13 +46,15 @@ import numpy as np
 import yaml
 from scipy.signal import savgol_filter
 
-from gymkhana_sysid.dataset import CHANNELS, Dataset, Window, load_dataset_tagged
+from gymkhana_sysid.dataset import CHANNELS, Dataset, RolloutSignals, Window, load_dataset_tagged
 from gymkhana_sysid.env import SYSID_PARAMS
 from gymkhana_sysid.loss import CHANNEL_COEFFS, window_loss
 from gymkhana_sysid.rollout import Rollout
 
 
-def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirror: bool = False) -> None:
+def _plot_dataset_overview(
+    dataset: Dataset, npz_path: str, out_path: str, wheel_radius: float, mirror: bool = False
+) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -68,7 +70,7 @@ def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirro
     cmd_speed = data["cmd_speed"]
     cmd_steer = data["cmd_steer"]
     rs_core_speed = data["rs_core_speed"]
-    omega_full = rs_core_speed / SYSID_PARAMS["R_w"]  # ω = v / r
+    omega_full = rs_core_speed / wheel_radius  # ω = v / r
 
     if mirror:
         # Reflect raw bag signals so they match the mirrored windows we're about to overlay.
@@ -184,9 +186,9 @@ def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirro
 
     ax = axes[7]
     shade_windows(ax)
-    ax.plot(t, omega_full, label=f"VESC ω (rs_core_speed/R_w, R_w={SYSID_PARAMS['R_w']:.4f})", linewidth=1)
+    ax.plot(t, omega_full, label=f"VESC ω (rs_core_speed/R_w, R_w={wheel_radius:.4f})", linewidth=1)
     for w in selected:
-        ax.plot(t[w.t0_idx], w.init_state[7], "o", color="orange", markersize=4)
+        ax.plot(t[w.t0_idx], w.initial_state(wheel_radius)[7], "o", color="orange", markersize=4)
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Angular velocity (rad/s)")
     ax.set_title("Wheel ω (orange dots = init ω_f = init ω_r, AWD)")
@@ -213,7 +215,7 @@ def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirro
 
 def _debug_to_loss_sim(traces: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """Convert `Rollout.run_debug` output to the channel dict `window_loss` consumes."""
-    return {
+    sim = {
         "yaw_rate": traces["ang_vel_z"],
         "v_y": traces["linear_vel_y"],
         "a_x": traces["a_x"],
@@ -223,6 +225,7 @@ def _debug_to_loss_sim(traces: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         "yaw": traces["pose_theta"],
         "beta": traces["beta"],
     }
+    return RolloutSignals(sim, traces.wheel_radius) if isinstance(traces, RolloutSignals) else sim
 
 
 def _check_yaw_continuity(
@@ -265,6 +268,7 @@ def _plot_rollout_overlay(
     sim_traces: list[dict],
     npz_path: str,
     out_path: str,
+    wheel_radius: float,
     warmup_s: float = 0.2,
 ) -> None:
     """Overlay precomputed sim rollouts (one per non-mirrored window) onto the real bag signals."""
@@ -272,8 +276,6 @@ def _plot_rollout_overlay(
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-
-    R_w = SYSID_PARAMS["R_w"]
 
     data = np.load(npz_path)
     t = data["t"]
@@ -284,7 +286,7 @@ def _plot_rollout_overlay(
     vicon_r = data["vicon_r"]
     cmd_steer = data["cmd_steer"]
     rs_core_speed = data["rs_core_speed"]
-    real_omega = rs_core_speed / R_w
+    real_omega = rs_core_speed / wheel_radius
     real_a_x = np.gradient(savgol_filter(vicon_body_vx, 21, 2), dataset.dt)
 
     n_steps = len(originals[0].cmd_steer) if originals else 0
@@ -382,7 +384,7 @@ def _plot_rollout_overlay(
     ax.grid(True, alpha=0.3)
 
     ax = axes[7]
-    ax.plot(t, real_omega, label=f"VESC ω (rs_core_speed/R_w, R_w={R_w:.4f})", linewidth=1.0, color="C0")
+    ax.plot(t, real_omega, label=f"VESC ω (rs_core_speed/R_w, R_w={wheel_radius:.4f})", linewidth=1.0, color="C0")
     first = True
     for w, tr in zip(originals, sim_traces):
         tt = window_t(w)
@@ -686,10 +688,12 @@ def main(argv: list[str] | None = None) -> int:
             bag_subdir = (out_dir / bp.stem) if multi else out_dir
             bag_subdir.mkdir(parents=True, exist_ok=True)
 
-            _plot_dataset_overview(ds, str(bp), str(bag_subdir / "dataset_overview.png"), mirror=False)
+            _plot_dataset_overview(ds, str(bp), str(bag_subdir / "dataset_overview.png"), params["R_w"], mirror=False)
             print(f"saved {bag_subdir / 'dataset_overview.png'}")
             if args.mirror:
-                _plot_dataset_overview(ds, str(bp), str(bag_subdir / "dataset_overview_mirror.png"), mirror=True)
+                _plot_dataset_overview(
+                    ds, str(bp), str(bag_subdir / "dataset_overview_mirror.png"), params["R_w"], mirror=True
+                )
                 print(f"saved {bag_subdir / 'dataset_overview_mirror.png'}")
 
             originals = [w for w in ds.windows if not w.is_mirrored]
@@ -702,6 +706,7 @@ def main(argv: list[str] | None = None) -> int:
                 sim_traces,
                 str(bp),
                 str(bag_subdir / "rollout_overlay.png"),
+                wheel_radius=params["R_w"],
                 warmup_s=args.warmup_s,
             )
             print(f"saved {bag_subdir / 'rollout_overlay.png'}")

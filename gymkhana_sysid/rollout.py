@@ -16,7 +16,7 @@ import numpy as np
 from gymkhana import drift_config
 from gymkhana.envs.gymkhana_env import GKEnv
 
-from gymkhana_sysid.dataset import Window
+from gymkhana_sysid.dataset import RolloutSignals, Window
 from gymkhana_sysid.env import SYSID_PARAMS
 
 _SYSID_OVERRIDES: dict = {
@@ -40,8 +40,6 @@ _SYSID_OVERRIDES: dict = {
 
 
 def _build_sysid_config(params: dict | None) -> dict:
-    # Default to SYSID_PARAMS so the env's R_w matches what dataset.py
-    # divided VESC rs_core_speed by when seeding init_state[7:9].
     return drift_config(**_SYSID_OVERRIDES, params=params if params is not None else SYSID_PARAMS)
 
 
@@ -56,6 +54,7 @@ class Rollout:
     def __init__(self, params: dict | None = None):
         config = _build_sysid_config(params)
         self._env = GKEnv(config=config)
+        self._wheel_radius = float(config["params"]["R_w"])
         self._dt = float(self._env.timestep)
         self._agent_id = self._env.agent_ids[0]
 
@@ -65,6 +64,7 @@ class Rollout:
 
     def set_params(self, params: dict) -> None:
         self._env.update_params(params)
+        self._wheel_radius = float(params.get("R_w", self._wheel_radius))
 
     def close(self) -> None:
         self._env.close()
@@ -94,7 +94,7 @@ class Rollout:
         # ω_front / ω_rear come from info["vehicle_state"]; mean matches the AWD
         # reset assumption (real ω is a single VESC scalar seeding both).
         # World-frame pose_x / pose_y feed the integrated XY tracking channel.
-        obs, info = self._env.reset(options={"states": window.init_state.reshape(1, 9)})
+        obs, info = self._env.reset(options={"states": window.initial_state(self._wheel_radius).reshape(1, 9)})
         agent_obs = obs[self._agent_id]
         vehicle_state = info[self._agent_id]["vehicle_state"]
         v_x[0] = agent_obs["linear_vel_x"]
@@ -148,7 +148,7 @@ class Rollout:
                     "trial params likely caused integrator divergence."
                 )
 
-        return sim
+        return RolloutSignals(sim, self._wheel_radius)
 
     def run_debug(self, window: Window) -> dict[str, np.ndarray]:
         """Reset + step like `run`, but return the full obs trace.
@@ -175,7 +175,7 @@ class Rollout:
             traces["omega_front"][idx] = float(vehicle_state["omega_front"])
             traces["omega_rear"][idx] = float(vehicle_state["omega_rear"])
 
-        obs, info = self._env.reset(options={"states": window.init_state.reshape(1, 9)})
+        obs, info = self._env.reset(options={"states": window.initial_state(self._wheel_radius).reshape(1, 9)})
         record(0, obs, info)
 
         for k in range(n):
@@ -185,7 +185,7 @@ class Rollout:
 
         traces["a_x"] = np.gradient(traces["linear_vel_x"], self._dt)
         traces["pose_theta"] = np.unwrap(traces["pose_theta"])
-        return traces
+        return RolloutSignals(traces, self._wheel_radius)
 
 
 def make_rollout_fn(params: dict) -> Callable[[Window], dict[str, np.ndarray]]:
