@@ -106,7 +106,7 @@ class SweepRow:
     mode: str  # "multiplicative" or "absolute"
     abs_value: float
     total: float
-    per_channel: dict[str, float]
+    mse: dict[str, float]
 
 
 def _perturbed_params(base: dict, name: str, delta: float, mode: str) -> dict:
@@ -158,10 +158,10 @@ def run_sweep(
                 params = _perturbed_params(base_params, name, delta, mode)
                 rollout.set_params(params)
                 try:
-                    total, per_channel = dataset_loss(rollout.run_all(dataset.windows), dataset)
+                    total, mse = dataset_loss(rollout.run_all(dataset.windows), dataset)
                 except FloatingPointError:
                     total = math.inf
-                    per_channel = {ch: math.inf for ch in CHANNELS}
+                    mse = {ch: math.inf for ch in CHANNELS}
 
                 if delta == 0.0:
                     if baseline_total is None:
@@ -178,7 +178,7 @@ def run_sweep(
                         mode=mode,
                         abs_value=float(params[name]),
                         total=float(total),
-                        per_channel={ch: float(per_channel[ch]) for ch in CHANNELS},
+                        mse=mse,
                     )
                 )
     finally:
@@ -187,7 +187,11 @@ def run_sweep(
 
 
 def rank(rows: list[SweepRow]) -> list[tuple[str, float]]:
-    """Return [(param, max_abs_dtotal), ...] sorted descending. Console-friendly."""
+    """Return [(param, max_abs_dtotal), ...] sorted descending. Console-friendly.
+
+    The total is a sum of log errors, so a difference of 0.69 means that one channel's MSE
+    doubled or halved, or several changed by less.
+    """
     base = next((r for r in rows if r.delta == 0.0), None)
     if base is None:
         raise ValueError("No δ=0 row in sweep")
@@ -250,9 +254,9 @@ if __name__ == "__main__":
 
     with out_csv.open("w") as f:
         w = csv.writer(f)
-        w.writerow(["param", "delta", "mode", "abs_value", "total", *CHANNELS])
+        w.writerow(["param", "delta", "mode", "abs_value", "total", *(f"mse_{ch}" for ch in CHANNELS)])
         for r_ in rows:
-            w.writerow([r_.param, r_.delta, r_.mode, r_.abs_value, r_.total, *(r_.per_channel[ch] for ch in CHANNELS)])
+            w.writerow([r_.param, r_.delta, r_.mode, r_.abs_value, r_.total, *(r_.mse[ch] for ch in CHANNELS)])
     print(f"Wrote {out_csv}")
 
     print("\nRanking by max |Δtotal|:")

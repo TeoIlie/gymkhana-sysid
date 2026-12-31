@@ -21,6 +21,7 @@ import yaml
 
 from gymkhana_sysid.env import SYSID_PARAMS
 from gymkhana_sysid.fast_rollout import FastRollout, to_loss_channels
+from gymkhana_sysid.loss import LOSS_ID, loss_settings, relative_error
 from gymkhana_sysid.search_spaces import STEER_LAG, SYMMETRIC_PAIRS, VEHICLE_DYN
 from gymkhana_sysid.study import (
     BASE_TRIAL_ATTR,
@@ -273,17 +274,43 @@ def test_resume_with_other_base_params_raises(tmp_path):
         build_study("s", journal, 0, dict(base, R_w=0.05), STEER_LAG)
 
 
-def test_resume_of_study_without_recorded_base(tmp_path):
-    """Studies from before the base was recorded still resume, from the centre as they began."""
+def test_new_study_records_its_loss(tmp_path):
+    study = build_study("s", tmp_path / "s.journal", 0, dict(SYSID_PARAMS), STEER_LAG)
+    assert study.user_attrs["loss"] == loss_settings()
+
+
+def test_resume_with_other_loss_raises(tmp_path, monkeypatch):
+    from gymkhana_sysid import loss as loss_module
+
+    journal, base = tmp_path / "s.journal", dict(SYSID_PARAMS)
+    build_study("s", journal, 0, base, STEER_LAG)
+    build_study("s", journal, 0, base, STEER_LAG)
+    monkeypatch.setitem(loss_module.CHANNEL_PRIORITIES, "beta", 2.0)
+    with pytest.raises(ValueError, match="with a different loss: priorities. Use"):
+        build_study("s", journal, 0, base, STEER_LAG)
+
+
+def test_study_without_trials_or_recorded_loss_is_adopted(tmp_path):
+    """A study whose creation was interrupted has no trials to protect, so it records the loss and carries on."""
+    journal = tmp_path / "empty.journal"
+    storage = optuna.storages.JournalStorage(optuna.storages.journal.JournalFileBackend(str(journal)))
+    optuna.create_study(study_name="empty", storage=storage)
+
+    study = build_study("empty", journal, 0, dict(SYSID_PARAMS), STEER_LAG)
+    assert study.user_attrs["loss"] == loss_settings()
+    study.optimize(lambda trial: trial.suggest_float("sv_max", 3.0, 7.0), n_trials=1)
+    build_study("empty", journal, 0, dict(SYSID_PARAMS), STEER_LAG)  # would raise without the record
+
+
+def test_resume_of_study_without_recorded_loss_raises(tmp_path):
+    """Studies from before the loss was recorded used the weighted MSE, so their trials aren't comparable."""
     journal = tmp_path / "old.journal"
     storage = optuna.storages.JournalStorage(optuna.storages.journal.JournalFileBackend(str(journal)))
     old = optuna.create_study(study_name="old", storage=storage)
     old.optimize(lambda trial: trial.suggest_float("sv_max", 3.0, 7.0), n_trials=1)
 
-    study = build_study("old", journal, 0, dict(SYSID_PARAMS), STEER_LAG, "base")
-    assert study.user_attrs["start"] == "center"
-    assert study.sampler._x0 is None
-    assert len(study.trials) == 1
+    with pytest.raises(ValueError, match="before the loss was recorded"):
+        build_study("old", journal, 0, dict(SYSID_PARAMS), STEER_LAG)
 
 
 def test_score_params_reports_divergence(dataset, rollout):
@@ -309,7 +336,8 @@ def test_main_compares_with_unclipped_base(tmp_path, synthetic_bag_npz, monkeypa
 
     text = out_yaml.read_text()
     kept = base_loss < 0.20
-    assert f"# base_value: {base_loss:.6f}\n# best_value: 0.2\n" in text
+    assert f"# loss: {LOSS_ID}\n# base_value: {base_loss:.6f}\n# best_value: 0.2\n" in text
+    assert f"# relative_error: {relative_error(0.2, base_loss):.4f} (typical channel MSE" in text
     assert ("No trial beat the base params" in text) == kept
     assert yaml.safe_load(text)["sv_max"] == (9.0 if kept else STEER_LAG["sv_max"].high)
 

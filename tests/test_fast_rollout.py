@@ -11,7 +11,7 @@ from gymkhana.envs.gymkhana_env import GKEnv
 from gymkhana_sysid.dataset import CHANNELS, Window, load_dataset, mirror_window
 from gymkhana_sysid.env import SYSID_PARAMS
 from gymkhana_sysid.fast_rollout import FastRollout, to_loss_channels
-from gymkhana_sysid.loss import dataset_loss
+from gymkhana_sysid.loss import CHANNEL_PRIORITIES, dataset_loss
 
 from .gkenv_rollout import GKEnvRollout
 
@@ -99,8 +99,9 @@ def test_loss_matches_gkenv_on_real_bag(reference, name):
     reference.set_params(PARAM_SETS[name])
     expected, expected_channels = dataset_loss((to_loss_channels(reference.run_debug(w)) for w in ds.windows), ds)
     total, channels = dataset_loss(FastRollout(PARAM_SETS[name], ds.dt).run_all(ds.windows), ds)
-    assert total == pytest.approx(expected, rel=1e-5)
     assert channels == pytest.approx(expected_channels, rel=1e-5)
+    # The loss is a sum of logs: that relative tolerance on every MSE is this absolute one on the loss.
+    assert total == pytest.approx(expected, abs=1e-5 * sum(CHANNEL_PRIORITIES.values()))
 
 
 def test_mirrored_window_gives_mirrored_result():

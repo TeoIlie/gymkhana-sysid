@@ -65,7 +65,8 @@ Wheel speed is only right if `SPEED_TO_ERPM_GAIN` in `bag_to_npz.py` matches the
 
 ## Run a study
 
-Check the data and the loss first. This plots simulated against real signals for each window:
+Check the data first. This plots simulated against real signals for each window and writes each signal's error to
+`metrics.txt`:
 
 ```bash
 python -m gymkhana_sysid.validate --bag bags/normal_driving_low_fric/1-normal_100Hz.npz
@@ -87,7 +88,8 @@ Then run the three stages in order. Each one starts from the previous stage's re
 | Plots and metrics | `figures/` |
 | Live progress | Optuna dashboard at http://127.0.0.1:8080, and the `f1tenth-sysid` wandb project |
 
-Running a study again with the same bags and stage continues it, but stops with an error if the base params changed. Set `WANDB_MODE=offline` to run without a wandb
+Running a study again with the same bags and stage continues it, but stops with an error if the base params or the
+loss changed. Set `WANDB_MODE=offline` to run without a wandb
 account.
 
 Studies start from the `f1tenth_std` parameters in the pinned gymkhana version unless you pass base params. A params
@@ -96,8 +98,9 @@ simulator, copy it to `gymkhana/envs/params/` in Gym-Khana and open a PR there. 
 `f1tenth_std` would move the starting point here at the next gymkhana upgrade.
 
 The first trial of a new study scores the base params. The log and the YAML header show that loss (`base_value`) next to
-the best one, and if nothing beats it, the file keeps the base values. By default the search itself starts at the centre of
-the search ranges. To refine an earlier fit instead, start from its values by adding `base` as the last argument
+the best one, and if nothing beats it, the file keeps the base values. Loss values are sums of logs, so they can be
+negative. Read `relative_error` instead: 0.20 means the typical signal's squared error is 80% lower than with the base
+params. By default the search itself starts at the centre of the search ranges. To refine an earlier fit instead, start from its values by adding `base` as the last argument
 (`--start base` in `study.py`), under a new study name or with the old journal moved away.
 
 ### How the search works
@@ -110,8 +113,11 @@ they are fitted to the driving data.
   joint search, the tire friction terms move to non-physical values to absorb the error.
 - **Terms that are never searched:** eight camber and pure-shift tire terms (`FROZEN_PARAMS` in `sensitivity.py`).
   The shift terms break left/right symmetry, so the model can only fit the symmetric part of the data.
-- **Loss:** the squared error of each signal times a fixed coefficient, averaged over short overlapping windows. The
-  start of each window is not scored. Every window counts equally, so longer bags weigh more.
+- **Loss:** the sum over signals of the log of the mean squared error. The log makes halving the error count the same
+  for every signal, whatever its units, so there are no weights to tune for a dataset. Errors are averaged over short
+  overlapping windows, and the start of each window is not scored. Every window counts equally, so longer bags weigh
+  more. `CHANNEL_PRIORITIES` in `loss.py` makes a signal count more, and `CHANNEL_FLOORS` stops a signal that already
+  fits to within sensor noise from dominating.
 - **Bags driven mostly one way:** `--mirror` on `study.py` and `validate.py` adds left/right-mirrored windows. It is
   off by default.
 

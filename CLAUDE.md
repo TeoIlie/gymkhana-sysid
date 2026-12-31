@@ -22,7 +22,7 @@ python -m gymkhana_sysid.validate --bag <bag.npz> [--params <yaml>]   # sim-vs-r
 ```
 
 - Run `scripts/baseline.py` after touching the dataset, rollout, loss, starting parameters or the gymkhana version.
-  Losses must match within 1e-5 relative. Use `--write` only for an intended change in results.
+  Each channel's MSE must match within 1e-5 relative. Use `--write` only for an intended change in results.
 - Don't use the `2-drift` bag for baselines or consistency checks. One window (`t0_idx=2500`) is so sensitive that
   rounding differences between machines change its loss. It is fine for studies.
 - `study.py` logs to wandb. Set `WANDB_MODE=offline` (or `disabled`) for trial runs.
@@ -39,7 +39,8 @@ Data flow for one Optuna trial:
 3. `fast_rollout.py` replays all windows in one compiled call, using Gym-Khana's own dynamics functions. Non-finite
    results raise `FloatingPointError`, which `study.py` turns into a pruned trial (CMA-ES can't handle an infinite
    loss).
-4. `loss.py` computes `CHANNEL_COEFFS[c] * MSE` per channel after discarding a warm-up, averaged equally over windows.
+4. `loss.py` computes each channel's MSE after discarding a warm-up, averaged equally over windows, and returns
+   `Σ CHANNEL_PRIORITIES[c] * log(MSE_c + CHANNEL_FLOORS[c])`.
 
 `study.py` runs this for one stage; `launch_study.sh` starts several `study.py` workers on a shared journal file.
 Stages run in the order `steer_lag`, `vehicle_dyn`, `fine_tune`, each taking the previous `results/*.yaml` as its base.
@@ -55,6 +56,9 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 - **One joint search over all parameters:** parameters that reduce the same residual trade off against each other, so
   the fit isn't physically right. It remains the fallback if staging fails.
 - **Normalizing each channel by its variance in the dataset:** the variance collapses on steady-state bags.
+- **Hand-tuned channel coefficients (`Σ coeff × MSE`, #5):** they had to be copied from `validate.py` and adjusted for
+  each dataset. On held-out bags they predicted no better than the log loss or than plain `1 / MSE` at the start.
+- **Taking the log per window and averaging:** slightly worse on held-out bags than one log over the whole dataset.
 - **Unfreezing `tire_p_vx1` or `tire_p_hx1`:** they lower the loss only by absorbing a constant longitudinal offset in
   the data. Fix that offset outside the tire model.
 - **Converting measured wheel speed with the `R_w` under test (#4, PR #6):** ERPM measures the real wheel's rotation,
@@ -82,18 +86,22 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
   `ERPM_WHEEL_RADIUS` in `env.py`, for both the initial state and the scored signal. The rollout uses the trial's or
   `--params` file's `R_w`, an effective value that `vehicle_dyn` tunes. They don't have to match.
 - **Adding a loss channel** touches `CHANNELS`, a `real_<channel>` field on `Window`, and `mirror_window` in
-  `dataset.py`; `to_loss_channels` in `fast_rollout.py`; and `CHANNEL_COEFFS` (and `_ANGULAR_CHANNELS` for angles) in
-  `loss.py`.
+  `dataset.py`; `to_loss_channels` in `fast_rollout.py`; and `CHANNEL_PRIORITIES`, `CHANNEL_FLOORS` (and
+  `_ANGULAR_CHANNELS` for angles) in `loss.py`.
+- **Loss values are sums of logs.** They can be negative, and their ratio means nothing. Compare two with
+  `relative_error` in `loss.py`. Change `LOSS_ID` when the formula changes; `loss_settings()` records the rest.
+- **`CHANNEL_FLOORS` are rough noise estimates**, not measurements. They only matter once a channel's MSE gets near
+  its floor.
 - **`FROZEN_PARAMS`** lives in `sensitivity.py`. Importing `search_spaces.py` fails if a stage searches one of these or
   a key missing from `SYSID_PARAMS`.
 - **Search bounds** in `search_spaces.py` are authoritative. The sensitivity report linked from `sensitivity.py` is
   older, and its stage names and bounds no longer match.
 - **A parameter may appear in several stages.** The later stage overwrites it, so stage order matters.
 - **`sv_min`** is never searched; it is set to `-sv_max` through `SYMMETRIC_PAIRS`.
-- **Studies resume by name** (`<bag or list stem>_<stage>`). Changing base parameters, bounds, `CHANNEL_COEFFS`,
-  bags or the gymkhana version and running again mixes incomparable trials into the old study. Use a new name or move
-  the old `studies/<name>.journal` away first. `build_study` only refuses changed base parameters, and only for studies that
-  recorded them.
+- **Studies resume by name** (`<bag or list stem>_<stage>`). Changing base parameters, bounds, bags or the
+  gymkhana version and running again mixes incomparable trials into the old study. Use a new name or move the old
+  `studies/<name>.journal` away first. `build_study` only refuses changed base parameters (for studies that recorded
+  them) and a changed loss. Studies from before the loss was recorded used the old weighted MSE and are refused too.
 - **Trial 0 scores the base parameters** in new studies, for the before/after loss in the log and YAML header. CMA-ES
   doesn't learn from it. Only the worker that creates the study queues it. Studies from before this have no base trial.
   `base_value` comes from scoring the unmodified base separately, since trial 0 is clipped to the search bounds.
