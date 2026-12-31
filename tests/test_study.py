@@ -5,11 +5,14 @@ Smoke tests:
   2. Diverged trial maps to PRUNED state (not COMPLETE-with-inf).
   3. dump_best_params YAML round-trip preserves SYSID_PARAMS shape.
   4. Enqueue equivalence: midpoint trial matches direct dataset_loss call.
+  5. New studies score the base params once, and --start sets where CMA-ES begins.
 """
 
 from __future__ import annotations
 
+import logging
 import math
+import multiprocessing
 from unittest.mock import patch
 
 import optuna  # noqa: E402
@@ -18,8 +21,15 @@ import yaml
 
 from gymkhana_sysid.env import SYSID_PARAMS
 from gymkhana_sysid.fast_rollout import FastRollout, to_loss_channels
-from gymkhana_sysid.search_spaces import SYMMETRIC_PAIRS, VEHICLE_DYN
-from gymkhana_sysid.study import Objective, build_study, dump_best_params
+from gymkhana_sysid.search_spaces import STEER_LAG, SYMMETRIC_PAIRS, VEHICLE_DYN
+from gymkhana_sysid.study import (
+    BASE_TRIAL_ATTR,
+    Objective,
+    base_point,
+    build_study,
+    dump_best_params,
+    score_params,
+)
 
 from .gkenv_rollout import GKEnvRollout
 
@@ -161,6 +171,149 @@ def test_enqueue_trial_matches_direct_rollout(tmp_path, dataset, rollout):
     )
 
 
+# ---------- base params: scored once as trial 0, optionally the search start ----------
+
+
+def test_first_trial_scores_base_params(tmp_path, dataset, rollout):
+    from gymkhana_sysid.loss import dataset_loss
+
+    base = dict(SYSID_PARAMS)
+    direct_loss, _ = dataset_loss(FastRollout(base).run_all(dataset.windows), dataset)
+
+    study = build_study("base", tmp_path / "base.journal", 0, base, VEHICLE_DYN)
+    study.optimize(Objective(dataset, rollout, base, VEHICLE_DYN), n_trials=2)
+
+    trial = study.trials[0]
+    assert trial.user_attrs[BASE_TRIAL_ATTR]
+    assert trial.params == pytest.approx({k: base[k] for k in VEHICLE_DYN})
+    assert trial.value == pytest.approx(direct_loss)
+    assert study.best_value <= trial.value
+
+
+def _open_study(journal_path, barrier):
+    barrier.wait()
+    build_study("race", journal_path, 0, dict(SYSID_PARAMS), VEHICLE_DYN)
+
+
+def test_base_trial_queued_once_across_workers(tmp_path):
+    journal = tmp_path / "race.journal"
+    ctx = multiprocessing.get_context("spawn")
+    barrier = ctx.Barrier(4)
+    workers = [ctx.Process(target=_open_study, args=(journal, barrier)) for _ in range(4)]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join(timeout=120)
+    assert [w.exitcode for w in workers] == [0] * 4
+
+    # Opening it again, as a resume does, adds nothing either.
+    study = build_study("race", journal, 0, dict(SYSID_PARAMS), VEHICLE_DYN)
+    assert [BASE_TRIAL_ATTR in t.user_attrs for t in study.trials] == [True]
+
+
+@pytest.mark.parametrize("start", ["center", "base"])
+def test_start_sets_cma_mean(tmp_path, dataset, rollout, start):
+    """CMA-ES is initialised at the chosen start."""
+    base = dict(SYSID_PARAMS, sv_max=6.8, sv_min=-6.8, T_steer=0.09)
+    study = build_study("s", tmp_path / "s.journal", 0, base, STEER_LAG, start)
+
+    means = []
+    original = optuna.samplers.CmaEsSampler._init_optimizer
+
+    def spy(self, *args, **kwargs):
+        optimizer = original(self, *args, **kwargs)
+        means.append(optimizer.mean)
+        return optimizer
+
+    with patch.object(optuna.samplers.CmaEsSampler, "_init_optimizer", spy):
+        study.optimize(Objective(dataset, rollout, base, STEER_LAG), n_trials=2)
+
+    # Means are in the sampler's 0-1 scale, in sorted parameter order; T_steer is log-scaled.
+    t_steer, sv_max = STEER_LAG["T_steer"], STEER_LAG["sv_max"]
+    expected = {
+        "center": [0.5, 0.5],
+        "base": [
+            math.log(0.09 / t_steer.low) / math.log(t_steer.high / t_steer.low),
+            (6.8 - sv_max.low) / (sv_max.high - sv_max.low),
+        ],
+    }[start]
+    assert means[0] == pytest.approx(expected)
+
+
+def test_base_point_clips_and_warns(caplog):
+    base = dict(SYSID_PARAMS, sv_max=9.0, sv_min=-8.0)
+    with caplog.at_level(logging.WARNING, logger="sysid.study"):
+        point = base_point(base, STEER_LAG)
+
+    assert point == {"sv_max": STEER_LAG["sv_max"].high, "T_steer": base["T_steer"]}
+    assert "Base sv_max=9 doesn't fit the search space; trial 0 uses 7" in caplog.text
+    assert "Base sv_min=-8 doesn't fit the search space; trial 0 uses -7" in caplog.text
+
+
+@pytest.mark.parametrize(("first", "second"), [("base", "center"), ("center", "base")])
+def test_early_resume_keeps_recorded_start(tmp_path, caplog, first, second):
+    """CMA-ES saves no state before its first generation ends, so an early resume builds it again."""
+    args = ("s", tmp_path / "s.journal", 0, dict(SYSID_PARAMS), STEER_LAG)
+    created_x0 = build_study(*args, first).sampler._x0
+    with caplog.at_level(logging.WARNING, logger="sysid.study"):
+        assert build_study(*args, first).sampler._x0 == created_x0
+        assert "has no effect" not in caplog.text
+        study = build_study(*args, second)
+    assert "has no effect" in caplog.text
+    assert study.user_attrs["start"] == first
+    assert study.sampler._x0 == created_x0
+    assert (created_x0 is None) == (first == "center")
+
+
+def test_resume_with_other_base_params_raises(tmp_path):
+    journal, base = tmp_path / "s.journal", dict(SYSID_PARAMS)
+    build_study("s", journal, 0, base, STEER_LAG)
+    build_study("s", journal, 0, base, STEER_LAG)
+    with pytest.raises(ValueError, match=r"different base params \(R_w\)"):
+        build_study("s", journal, 0, dict(base, R_w=0.05), STEER_LAG)
+
+
+def test_resume_of_study_without_recorded_base(tmp_path):
+    """Studies from before the base was recorded still resume, from the centre as they began."""
+    journal = tmp_path / "old.journal"
+    storage = optuna.storages.JournalStorage(optuna.storages.journal.JournalFileBackend(str(journal)))
+    old = optuna.create_study(study_name="old", storage=storage)
+    old.optimize(lambda trial: trial.suggest_float("sv_max", 3.0, 7.0), n_trials=1)
+
+    study = build_study("old", journal, 0, dict(SYSID_PARAMS), STEER_LAG, "base")
+    assert study.user_attrs["start"] == "center"
+    assert study.sampler._x0 is None
+    assert len(study.trials) == 1
+
+
+def test_score_params_reports_divergence(dataset, rollout):
+    with patch.object(FastRollout, "run_all", side_effect=FloatingPointError("synthetic divergence")):
+        assert score_params(rollout, dict(SYSID_PARAMS), dataset) is None
+
+
+@pytest.mark.parametrize("base_loss", [0.10, 0.30])
+def test_main_compares_with_unclipped_base(tmp_path, synthetic_bag_npz, monkeypatch, base_loss):
+    """A base outside the bounds is kept if the search, which can't reach it, does worse."""
+    from gymkhana_sysid import study as study_module
+
+    monkeypatch.setenv("WANDB_MODE", "disabled")
+    base = dict(SYSID_PARAMS, sv_max=9.0, sv_min=-9.0)
+    base_yaml, out_yaml = tmp_path / "base.yaml", tmp_path / "out.yaml"
+    base_yaml.write_text(yaml.safe_dump(base))
+
+    # The first call scores the base itself, the second one trial 0.
+    losses = iter([base_loss, 0.20])
+    monkeypatch.setattr(study_module, "dataset_loss", lambda *_: (next(losses), {}))
+    argv = ["--bag", synthetic_bag_npz, "--stage", "steer_lag", "--n-trials", "1", "--base-params", str(base_yaml)]
+    assert study_module.main([*argv, "--storage", str(tmp_path / "s.journal"), "--out-yaml", str(out_yaml)]) == 0
+
+    text = out_yaml.read_text()
+    kept = base_loss < 0.20
+    assert f"# base_value: {base_loss:.6f}\n# best_value: 0.2\n" in text
+    assert ("No trial beat the base params" in text) == kept
+    assert yaml.safe_load(text)["sv_max"] == (9.0 if kept else STEER_LAG["sv_max"].high)
+
+
 # ---------- multi-bag CLI contract: --study-name required when N>1 ----------
 
 
@@ -205,5 +358,8 @@ def test_main_writes_yaml_and_records_gymkhana_version(tmp_path, synthetic_bag_n
     assert main([*argv, "--storage", str(journal), "--out-yaml", str(out_yaml)]) == 0
 
     assert f"# gymkhana: {GYMKHANA_VERSION}\n" in out_yaml.read_text()
+    # The only trial is the base, so it is also the best.
+    base_value = build_study("s", journal, seed=0).trials[0].value
+    assert f"# base_value: {base_value:.6f}\n# best_value: {base_value}\n" in out_yaml.read_text()
     assert set(yaml.safe_load(out_yaml.read_text())) == set(SYSID_PARAMS)
     assert build_study("s", journal, seed=0).user_attrs["gymkhana_version"] == GYMKHANA_VERSION
