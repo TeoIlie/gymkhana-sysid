@@ -152,7 +152,16 @@ cleanup() {
         kill "$DASHBOARD_PID" 2>/dev/null || true
     fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+# Ctrl-C must end the launcher: a trap that returns would make the interrupted `wait`
+# below look like a failed worker. Workers are background jobs of a non-interactive
+# shell, so they ignore SIGINT and keep running; stop them with `kill` if needed.
+interrupted() {
+    echo "Interrupted. Workers keep running (PIDs: ${PIDS[*]}); stop them with: kill ${PIDS[*]}" >&2
+    exit "$1"
+}
+trap 'interrupted 130' INT
+trap 'interrupted 143' TERM
 
 if command -v optuna-dashboard >/dev/null 2>&1; then
     # Pre-create the journal so the dashboard never races the first worker write.
