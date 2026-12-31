@@ -72,6 +72,8 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
   upgrade could silently keep the old dynamics.
 - **Starting parameters** are `gymkhana_sysid/params/f1tenth_std.yaml`, loaded as `SYSID_PARAMS`, deliberately not
   gymkhana's own defaults. Editing this file changes every study's baseline.
+- **Parameter sets must be complete:** `FastRollout.set_params` raises `ValueError` unless every key in `SYSID_PARAMS`
+  has a finite number. gymkhana's `to_named_tuple` would otherwise fill a missing key with NaN.
 - **Two wheel radii, on purpose:** measured wheel speed is always converted to `omega` with the fixed
   `ERPM_WHEEL_RADIUS` in `env.py`, for both the initial state and the scored signal. The rollout uses the trial's or
   `--params` file's `R_w`, an effective value that `vehicle_dyn` tunes. They don't have to match.

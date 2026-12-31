@@ -90,8 +90,9 @@ Then run the three stages in order. Each one starts from the previous stage's re
 Running a study again with the same bags and stage continues it. Set `WANDB_MODE=offline` to run without a wandb
 account.
 
-Studies start from `gymkhana_sysid/params/f1tenth_std.yaml` unless you pass base params. To use a finished set in the
-simulator, copy it to `gymkhana/envs/params/` in Gym-Khana and open a PR there.
+Studies start from `gymkhana_sysid/params/f1tenth_std.yaml` unless you pass base params. A params file, for a study
+or for `validate`, must have a finite number for every key in that file. To use a finished set in the simulator, copy
+it to `gymkhana/envs/params/` in Gym-Khana and open a PR there.
 
 ### How the search works
 

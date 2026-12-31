@@ -146,3 +146,36 @@ def test_non_finite_window_raises(windows):
 def test_no_windows():
     assert FastRollout().run_all([]) == []
     assert FastRollout().run_debug_all([]) == []
+
+
+@pytest.mark.parametrize("key", ["s_max", "a_max", "R_w", "T_steer"])
+def test_missing_param_raises(key):
+    params = {k: v for k, v in SYSID_PARAMS.items() if k != key}
+    with pytest.raises(ValueError, match=f"'{key}'"):
+        FastRollout(params)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), None, "0.4"])
+def test_non_numeric_or_non_finite_param_raises(value):
+    with pytest.raises(ValueError, match="'s_max'"):
+        FastRollout({**SYSID_PARAMS, "s_max": value})
+
+
+def test_all_bad_params_are_named():
+    params = {k: v for k, v in SYSID_PARAMS.items() if k not in ("a_max", "s_max")}
+    with pytest.raises(ValueError, match=r"\['a_max', 's_max'\]"):
+        FastRollout(params)
+
+
+def test_rejected_params_leave_the_rollout_unchanged(windows):
+    fast = FastRollout()
+    before = fast.run_all(windows)
+    with pytest.raises(ValueError):
+        fast.set_params({k: v for k, v in SYSID_PARAMS.items() if k != "s_max"})
+    for a, b in zip(before, fast.run_all(windows), strict=True):
+        for ch in CHANNELS:
+            np.testing.assert_array_equal(a[ch], b[ch])
+
+
+def test_unknown_extra_param_is_accepted():
+    FastRollout({**SYSID_PARAMS, "not_a_gymkhana_param": 1.0})

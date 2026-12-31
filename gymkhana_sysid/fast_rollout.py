@@ -10,6 +10,7 @@ tests/test_fast_rollout.py compares it with the real `GKEnv`.
 
 from __future__ import annotations
 
+import math
 from typing import Sequence
 
 import numpy as np
@@ -68,6 +69,13 @@ def to_loss_channels(traces: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     }
 
 
+def _is_finite_number(value) -> bool:
+    try:
+        return math.isfinite(value)
+    except TypeError:  # None from an empty YAML value, or a string
+        return False
+
+
 class FastRollout:
     """Replays a list of equal-length windows in one call. Swap parameters with `set_params`."""
 
@@ -76,8 +84,16 @@ class FastRollout:
         self.set_params(params if params is not None else SYSID_PARAMS)
 
     def set_params(self, params: dict) -> None:
+        """Use `params` for later runs. It must hold a finite number for every key in `SYSID_PARAMS`.
+
+        gymkhana's `to_named_tuple` turns a missing key into NaN, which would replay without
+        that limit or look like a diverged integrator, so an incomplete set is rejected here.
+        """
+        bad = sorted(key for key in SYSID_PARAMS if not _is_finite_number(params.get(key)))
+        if bad:
+            raise ValueError(f"Parameter set is missing or has non-finite values for: {bad}")
         self._params = to_named_tuple(params)
-        self._T_steer = float(params.get("T_steer", 0.0))
+        self._T_steer = float(params["T_steer"])
 
     def _states(self, windows: Sequence[Window]) -> np.ndarray:
         # GKEnv receives float32 actions, so round the commands the same way.
