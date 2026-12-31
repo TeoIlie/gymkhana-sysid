@@ -4,19 +4,16 @@
 a fixed constant for reading the recorded wheel speed. The second is an
 effective value tuned to make the simulator match the data. They may differ.
 
-The starting parameters are this repo's own copy, not `GKEnv`'s defaults, so
-upgrading gymkhana can't change a study's baseline.
+The starting parameters are gymkhana's own `f1tenth_std` set. `pyproject.toml`
+pins the exact gymkhana version, so neither they nor the dynamics can change a
+study's baseline unless the pin is changed.
 """
 
 from importlib.metadata import version
-from pathlib import Path
 
-import yaml
+from gymkhana.envs.gymkhana_env import GKEnv
 
-PARAMS_DIR = Path(__file__).parent / "params"
-
-with (PARAMS_DIR / "f1tenth_std.yaml").open() as _f:
-    SYSID_PARAMS: dict = yaml.safe_load(_f)
+SYSID_PARAMS: dict = GKEnv.f1tenth_std_vehicle_params()
 
 # [m] Converts the recorded wheel speed `rs_core_speed` (ERPM / speed_to_erpm_gain) to rad/s. The real wheel's rotation
 # doesn't depend on the parameters being tested, so never replace this with a tuned `R_w`. 0.0434 is the value the

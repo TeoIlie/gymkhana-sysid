@@ -70,8 +70,12 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
   zero steering because the delay buffer is empty after a reset, as in `GKEnv`. This is accepted.
 - **Don't add `cache=True` to the compiled replay:** numba doesn't notice changes in imported functions, so a gymkhana
   upgrade could silently keep the old dynamics.
-- **Starting parameters** are `gymkhana_sysid/params/f1tenth_std.yaml`, loaded as `SYSID_PARAMS`, deliberately not
-  gymkhana's own defaults. Editing this file changes every study's baseline.
+- **Starting parameters** are gymkhana's `f1tenth_std` set, loaded as `SYSID_PARAMS`. `gymkhana` is pinned to an exact
+  version because both these and the dynamics set every study's baseline.
+- **Upgrading gymkhana:** bump the pin, run `uv lock`, and diff `f1tenth_std` and `f1tenth_std_covers_v2` between the
+  versions. Then run the tests and `scripts/baseline.py`, using `--write` only if the change in losses is intended.
+  Start new studies under new names. To keep the old starting parameters, save them as a YAML and pass it with
+  `--base-params`.
 - **Parameter sets must be complete:** `FastRollout.set_params` raises `ValueError` unless every key in `SYSID_PARAMS`
   has a finite number. gymkhana's `to_named_tuple` would otherwise fill a missing key with NaN.
 - **Two wheel radii, on purpose:** measured wheel speed is always converted to `omega` with the fixed
@@ -86,9 +90,9 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
   older, and its stage names and bounds no longer match.
 - **A parameter may appear in several stages.** The later stage overwrites it, so stage order matters.
 - **`sv_min`** is never searched; it is set to `-sv_max` through `SYMMETRIC_PAIRS`.
-- **Studies resume by name** (`<bag or list stem>_<stage>`). Changing base parameters, bounds, `CHANNEL_COEFFS` or
-  bags and running again mixes incomparable trials into the old study. Use a new name or move the old
-  `studies/<name>.journal` away first. `build_study` only refuses changed base parameters, and only for studies that
+- **Studies resume by name** (`<bag or list stem>_<stage>`). Changing base parameters, bounds, `CHANNEL_COEFFS`,
+  bags or the gymkhana version and running again mixes incomparable trials into the old study. Use a new name or move
+  the old `studies/<name>.journal` away first. `build_study` only refuses changed base parameters, and only for studies that
   recorded them.
 - **Trial 0 scores the base parameters** in new studies, for the before/after loss in the log and YAML header. CMA-ES
   doesn't learn from it. Only the worker that creates the study queues it. Studies from before this have no base trial.
