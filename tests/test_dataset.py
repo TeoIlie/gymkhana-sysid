@@ -20,11 +20,9 @@ from gymkhana_sysid.dataset import (
     load_datasets,
     mirror_window,
 )
-from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.env import ERPM_WHEEL_RADIUS, SYSID_PARAMS
 
 from .conftest import make_npz as _make_npz
-
-R_W = SYSID_PARAMS["R_w"]
 
 DT = 0.01
 WINDOW_S = 1.5
@@ -98,7 +96,7 @@ def test_real_signals_match_bag_slice(asymmetric_npz):
         np.testing.assert_allclose(w.real_v_x, data["vicon_body_vx"][i : i + N_STEPS + 1])
         np.testing.assert_allclose(w.real_v_y, data["vicon_body_vy"][i : i + N_STEPS + 1])
         np.testing.assert_allclose(w.real_yaw_rate, data["vicon_r"][i : i + N_STEPS + 1])
-        np.testing.assert_allclose(w.real_omega, data["rs_core_speed"][i : i + N_STEPS + 1] / R_W)
+        np.testing.assert_allclose(w.real_omega, data["rs_core_speed"][i : i + N_STEPS + 1] / ERPM_WHEEL_RADIUS)
         np.testing.assert_allclose(w.real_pose[:, 0], data["vicon_x"][i : i + N_STEPS + 1])
         np.testing.assert_allclose(w.real_pose[:, 1], data["vicon_y"][i : i + N_STEPS + 1])
         np.testing.assert_allclose(w.real_yaw, data["vicon_yaw"][i : i + N_STEPS + 1])
@@ -280,18 +278,30 @@ def test_mirror_doubles_dataset(straight_npz):
 
 
 def test_init_omega_seeded_from_vesc(tmp_path):
-    """omega_f = omega_r = rs_core_speed[t0] / R_w (AWD assumption)."""
+    """omega_f = omega_r = rs_core_speed[t0] / ERPM_WHEEL_RADIUS (AWD assumption)."""
     p = tmp_path / "vesc.npz"
     n = 500
     # Make rs_core_speed deliberately distinct from vx so we can tell which
-    # one fed the omega seed (a no-slip seed would equal vx/R_w, not this).
+    # one fed the omega seed (a no-slip seed would use vx, not this).
     rs = np.linspace(0.5, 2.5, n)
     _make_npz(str(p), n=n, speed=1.0, rs_core_speed=rs)
     ds = load_dataset(str(p), mirror=False)
     for w in ds.windows:
-        expected = rs[w.t0_idx] / R_W
+        expected = rs[w.t0_idx] / ERPM_WHEEL_RADIUS
         assert w.init_state[7] == pytest.approx(expected)
         assert w.init_state[8] == pytest.approx(expected)
+
+
+def test_measured_omega_ignores_tuned_wheel_radius(straight_npz, monkeypatch):
+    """R_w is a tuned simulator parameter, so changing it must not change the measured wheel speed."""
+    monkeypatch.setitem(SYSID_PARAMS, "R_w", 2 * ERPM_WHEEL_RADIUS)
+    rs = np.load(straight_npz)["rs_core_speed"]
+    ds = load_dataset(straight_npz, mirror=False)
+    assert ds.windows
+    for w in ds.windows:
+        expected = rs[w.t0_idx : w.t0_idx + N_STEPS + 1] / ERPM_WHEEL_RADIUS
+        np.testing.assert_allclose(w.init_state[7:9], expected[0])
+        np.testing.assert_allclose(w.real_omega, expected)
 
 
 def test_missing_rs_core_speed_raises(tmp_path):

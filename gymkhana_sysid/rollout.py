@@ -40,8 +40,6 @@ _SYSID_OVERRIDES: dict = {
 
 
 def _build_sysid_config(params: dict | None) -> dict:
-    # Default to SYSID_PARAMS so the env's R_w matches what dataset.py
-    # divided VESC rs_core_speed by when seeding init_state[7:9].
     return drift_config(**_SYSID_OVERRIDES, params=params if params is not None else SYSID_PARAMS)
 
 

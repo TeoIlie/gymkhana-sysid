@@ -7,11 +7,11 @@ copies to neutralize left/right asymmetry in the data.
 Each Window holds:
   - the 9-element STD user state at t0 (`[x, y, delta, v, yaw, yaw_rate,
     beta, omega_front, omega_rear]`), with wheel angular velocities seeded
-    from VESC `rs_core_speed/R_w` (AWD: same scalar to both wheels),
+    from VESC `rs_core_speed / ERPM_WHEEL_RADIUS` (AWD: same scalar to both wheels),
   - the command sequence to replay (cmd_steer, cmd_speed),
   - the real signals to score against: body-frame (v_x, v_y, yaw_rate, a_x),
-    drivetrain anchor (omega = rs_core_speed / R_w), and world-frame pose
-    (x, y) stacked as `(N+1, 2)` for the integrated XY tracking channel.
+    drivetrain anchor (omega = rs_core_speed / ERPM_WHEEL_RADIUS), and
+    world-frame pose (x, y) stacked as `(N+1, 2)` for the integrated XY tracking channel.
 
 See "How the search works" in README.md for the design decisions.
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import savgol_filter
 
-from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.env import ERPM_WHEEL_RADIUS
 
 CHANNELS = ("yaw_rate", "v_y", "a_x", "v_x", "omega", "pose", "yaw", "beta")
 
@@ -51,7 +51,7 @@ class Window:
     real_v_y: np.ndarray
     real_yaw_rate: np.ndarray
     real_a_x: np.ndarray
-    real_omega: np.ndarray  # VESC rs_core_speed/R_w over the window (rad/s)
+    real_omega: np.ndarray  # VESC rs_core_speed / ERPM_WHEEL_RADIUS over the window (rad/s)
     real_pose: np.ndarray  # shape (N+1, 2) — world-frame [x, y] per timestep
     real_yaw: np.ndarray  # shape (N+1,) — unwrapped vicon_yaw
     real_beta: np.ndarray  # shape (N+1,) — arctan2(vy, vx)
@@ -120,8 +120,8 @@ def load_dataset(
             "re-export the bag with rs_core_speed included."
         )
     # AWD assumption: a single VESC scalar seeds both omega_front and omega_rear.
-    # R_w must match what `Rollout` passes to GKEnv; both pull from SYSID_PARAMS.
-    omega_full = data["rs_core_speed"] / SYSID_PARAMS["R_w"]
+    # The radius is fixed: a measurement must not change with the R_w being tested.
+    omega_full = data["rs_core_speed"] / ERPM_WHEEL_RADIUS
 
     n_total = len(t)
     n_steps = int(round(window_length_s / dt))

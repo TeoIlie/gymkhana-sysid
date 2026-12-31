@@ -53,6 +53,9 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 - **Normalizing each channel by its variance in the dataset:** the variance collapses on steady-state bags.
 - **Unfreezing `tire_p_vx1` or `tire_p_hx1`:** they lower the loss only by absorbing a constant longitudinal offset in
   the data. Fix that offset outside the tire model.
+- **Converting measured wheel speed with the `R_w` under test (#4, PR #6):** ERPM measures the real wheel's rotation,
+  which no trial can change. Doing this hides the slip that identifies `R_w`, and a larger `R_w` lowers the `omega`
+  loss just by shrinking the numbers.
 - **Building the replay env from Gym-Khana's training config:** `rollout.py` uses the public `drift_config()` preset
   and turns domain randomization off, so editing `gym_config.yaml` for an experiment can't change a study.
 
@@ -60,9 +63,9 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 
 - **Starting parameters** are `gymkhana_sysid/params/f1tenth_std.yaml`, loaded as `SYSID_PARAMS`, deliberately not
   gymkhana's own defaults. Editing this file changes every study's baseline.
-- **`R_w` (wheel radius):** `dataset.py` always converts wheel speed to `omega` with `SYSID_PARAMS["R_w"]`, for both
-  the initial state and the scored signal. The rollout uses the trial's or `--params` file's `R_w`, which can differ
-  because `vehicle_dyn` searches it.
+- **Two wheel radii, on purpose:** measured wheel speed is always converted to `omega` with the fixed
+  `ERPM_WHEEL_RADIUS` in `env.py`, for both the initial state and the scored signal. The rollout uses the trial's or
+  `--params` file's `R_w`, an effective value that `vehicle_dyn` tunes. They don't have to match.
 - **Adding a loss channel** touches `CHANNELS`, a `real_<channel>` field on `Window`, and `mirror_window` in
   `dataset.py`; the output of `Rollout.run`; `CHANNEL_COEFFS` (and `_ANGULAR_CHANNELS` for angles) in `loss.py`; and
   `_debug_to_loss_sim` in `validate.py`.
