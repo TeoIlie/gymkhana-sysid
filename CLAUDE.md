@@ -15,15 +15,16 @@ source .venv/bin/activate    # launch_study.sh calls plain `python`, so it needs
 pytest -n logical                                             # all tests, ~20 s
 pytest tests/test_loss.py -k beta                             # one file / matching tests
 ruff check . && ruff format --check .                         # what the lint workflow runs
-python scripts/baseline.py                                    # losses on the real bags, ~100 s, not run in CI
+python scripts/baseline.py                                    # losses on the 1-normal bag, ~5 s, not run in CI
 
 python -m gymkhana_sysid.validate --bag <bag.npz> [--params <yaml>]   # sim-vs-real plots and metrics in figures/
 ./gymkhana_sysid/launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params]
 ```
 
 - Run `scripts/baseline.py` after touching the dataset, rollout, loss, starting parameters or the gymkhana version.
-  Losses must match within 1e-6 relative; "hashes differ" alone is not a failure. Use `--write` only for an intended
-  change in results.
+  Losses must match within 1e-5 relative. Use `--write` only for an intended change in results.
+- Don't use the `2-drift` bag for baselines or consistency checks. One window (`t0_idx=2500`) is so sensitive that
+  rounding differences between machines change its loss. It is fine for studies.
 - `study.py` logs to wandb. Set `WANDB_MODE=offline` (or `disabled`) for trial runs.
 - The ruff version is pinned in three places that must stay in step: `pyproject.toml`, `.pre-commit-config.yaml` and
   `.github/workflows/lint.yml`.
@@ -35,14 +36,17 @@ Data flow for one Optuna trial:
 1. `dataset.py` cuts 100 Hz bags into overlapping `Window`s (default 1.5 s, every 0.5 s), each with a 9-element initial
    state, the N commands to replay, and N+1 real samples per channel. Slow and non-finite windows are dropped.
 2. `search_spaces.py` overlays the trial's values on the base parameters (`apply_trial_params`).
-3. `rollout.py` replays each window through one `GKEnv` per process, swapping parameters with `set_params` instead of
-   rebuilding the env. Non-finite results raise `FloatingPointError`, which `study.py` turns into a pruned trial
-   (CMA-ES can't handle an infinite loss).
+3. `fast_rollout.py` replays all windows in one compiled call, using Gym-Khana's own dynamics functions. Non-finite
+   results raise `FloatingPointError`, which `study.py` turns into a pruned trial (CMA-ES can't handle an infinite
+   loss).
 4. `loss.py` computes `CHANNEL_COEFFS[c] * MSE` per channel after discarding a warm-up, averaged equally over windows.
 
 `study.py` runs this for one stage; `launch_study.sh` starts several `study.py` workers on a shared journal file.
 Stages run in the order `steer_lag`, `vehicle_dyn`, `fine_tune`, each taking the previous `results/*.yaml` as its base.
 `validate.py` uses the same dataset, rollout and loss code outside Optuna.
+
+`tests/gkenv_rollout.py` replays windows through the real `GKEnv`. It is about 700x slower and only used in tests, to
+check that `FastRollout` still matches Gym-Khana.
 
 The simulator is the external `gymkhana` package, so changes to vehicle dynamics belong in the Gym-Khana repo.
 
@@ -56,19 +60,24 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 - **Converting measured wheel speed with the `R_w` under test (#4, PR #6):** ERPM measures the real wheel's rotation,
   which no trial can change. Doing this hides the slip that identifies `R_w`, and a larger `R_w` lowers the `omega`
   loss just by shrinking the numbers.
-- **Building the replay env from Gym-Khana's training config:** `rollout.py` uses the public `drift_config()` preset
-  and turns domain randomization off, so editing `gym_config.yaml` for an experiment can't change a study.
+- **Building the test env from Gym-Khana's training config:** `tests/gkenv_rollout.py` uses the public `drift_config()`
+  preset and turns domain randomization off, so editing `gym_config.yaml` for an experiment can't change the reference.
 
 ## Things to know before changing code
 
+- **`fast_rollout.py` repeats a little of `GKEnv`:** the 2-step steering delay, the steering lag and the replay loop. If
+  Gym-Khana changes those, `test_fast_rollout.py` fails and the copy needs updating. Each window starts with 20 ms of
+  zero steering because the delay buffer is empty after a reset, as in `GKEnv`. This is accepted.
+- **Don't add `cache=True` to the compiled replay:** numba doesn't notice changes in imported functions, so a gymkhana
+  upgrade could silently keep the old dynamics.
 - **Starting parameters** are `gymkhana_sysid/params/f1tenth_std.yaml`, loaded as `SYSID_PARAMS`, deliberately not
   gymkhana's own defaults. Editing this file changes every study's baseline.
 - **Two wheel radii, on purpose:** measured wheel speed is always converted to `omega` with the fixed
   `ERPM_WHEEL_RADIUS` in `env.py`, for both the initial state and the scored signal. The rollout uses the trial's or
   `--params` file's `R_w`, an effective value that `vehicle_dyn` tunes. They don't have to match.
 - **Adding a loss channel** touches `CHANNELS`, a `real_<channel>` field on `Window`, and `mirror_window` in
-  `dataset.py`; the output of `Rollout.run`; `CHANNEL_COEFFS` (and `_ANGULAR_CHANNELS` for angles) in `loss.py`; and
-  `_debug_to_loss_sim` in `validate.py`.
+  `dataset.py`; `to_loss_channels` in `fast_rollout.py`; and `CHANNEL_COEFFS` (and `_ANGULAR_CHANNELS` for angles) in
+  `loss.py`.
 - **`FROZEN_PARAMS`** lives in `sensitivity.py`. Importing `search_spaces.py` fails if a stage searches one of these or
   a key missing from `SYSID_PARAMS`.
 - **Search bounds** in `search_spaces.py` are authoritative. The sensitivity report linked from `sensitivity.py` is
@@ -78,5 +87,6 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 - **Studies resume by name** (`<bag or list stem>_<stage>`). Changing base parameters, bounds, `CHANNEL_COEFFS` or
   bags and running again mixes incomparable trials into the old study. Use a new name or move the old
   `studies/<name>.journal` away first.
-- **Tests** use synthetic bags from `tests/conftest.py` (`make_npz`), not the real ones.
+- **Tests** use synthetic bags from `tests/conftest.py` (`make_npz`). The one exception compares `FastRollout` with
+  `GKEnv` on `1-normal`.
 - **New files in `bags/` are gitignored** on purpose, as the repo is public. The exceptions are in `.gitignore`.

@@ -15,7 +15,7 @@ uv sync
 source .venv/bin/activate
 ```
 
-The simulator comes from the `gymkhana` PyPI package. The first run downloads the map it uses to `~/.gymkhana/maps/`.
+The simulator comes from the `gymkhana` PyPI package.
 
 ## Bags
 
@@ -115,6 +115,6 @@ before widening the range.
 
 ```bash
 pre-commit install
-pytest -n logical
-python scripts/baseline.py   # losses on real bags are unchanged
+pytest -n logical             # the first run downloads a map to ~/.gymkhana/maps/
+python scripts/baseline.py   # losses on a real bag are unchanged
 ```

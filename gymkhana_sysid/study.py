@@ -42,8 +42,8 @@ from optuna.storages.journal import JournalFileBackend
 
 from gymkhana_sysid.dataset import Dataset, load_datasets
 from gymkhana_sysid.env import GYMKHANA_VERSION, SYSID_PARAMS
+from gymkhana_sysid.fast_rollout import FastRollout
 from gymkhana_sysid.loss import dataset_loss
-from gymkhana_sysid.rollout import Rollout
 from gymkhana_sysid.search_spaces import STAGE_SPACES, apply_trial_params
 
 _LOG = logging.getLogger("sysid.study")
@@ -60,11 +60,12 @@ WANDB_PROJECT = "f1tenth-sysid"
 class Objective:
     """Optuna objective: suggest, hot-swap params, score with dataset_loss.
 
-    On integrator divergence (``FloatingPointError`` from ``Rollout.run``) the
-    trial is marked PRUNED via ``optuna.TrialPruned``. Returning ``inf`` from
-    the objective trips Optuna's CMA-ES sampler (cannot update covariance from
-    non-finite values) and was raising ``AssertionError: Should not reach.``
-    in ``_run_trial`` — pruning is the correct signal for a degenerate trial.
+    On integrator divergence (``FloatingPointError`` from
+    ``FastRollout.run_all``) the trial is marked PRUNED via
+    ``optuna.TrialPruned``. Returning ``inf`` from the objective trips Optuna's
+    CMA-ES sampler (cannot update covariance from non-finite values) and was
+    raising ``AssertionError: Should not reach.`` in ``_run_trial`` — pruning is
+    the correct signal for a degenerate trial.
 
     If ``wandb_run`` is provided, logs per-trial value + per-channel loss
     contributions (``contrib/<ch>`` = ``CHANNEL_COEFFS[ch] * MSE_ch``) +
@@ -75,7 +76,7 @@ class Objective:
     def __init__(
         self,
         dataset: Dataset,
-        rollout: Rollout,
+        rollout: FastRollout,
         base_params: dict,
         space: dict[str, BaseDistribution],
         wandb_run=None,
@@ -96,7 +97,7 @@ class Objective:
         self.rollout.set_params(apply_trial_params(self.base_params, values))
         diverged = False
         try:
-            total, per_channel = dataset_loss(self.rollout.run, self.dataset)
+            total, per_channel = dataset_loss(self.rollout.run_all(self.dataset.windows), self.dataset)
         except FloatingPointError:
             diverged = True
             total = math.inf
@@ -242,7 +243,8 @@ def main(argv: list[str] | None = None) -> int:
             "search_space": {k: [d.low, d.high] for k, d in space.items()},
         },
     )
-    with wandb.init(**wandb_init_kwargs) as wandb_run, Rollout(params=base_params) as rollout:
+    rollout = FastRollout(base_params, dt=dataset.dt)
+    with wandb.init(**wandb_init_kwargs) as wandb_run:
         objective = Objective(dataset, rollout, base_params, space, wandb_run=wandb_run)
         _LOG.info("Running %d trials (stage=%s, |space|=%d, seed=%d)", args.n_trials, args.stage, len(space), SEED)
         study.optimize(objective, n_trials=args.n_trials)

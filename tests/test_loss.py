@@ -210,7 +210,7 @@ def test_dataset_loss_identity():
     rng = np.random.default_rng(6)
     windows = [_make_window(rng, t0_idx=i * 10) for i in range(3)]
     ds = _make_dataset(windows)
-    total, per_channel = dataset_loss(_sim_from_real, ds, CHANNEL_COEFFS, warmup_s=WARMUP_S)
+    total, per_channel = dataset_loss(map(_sim_from_real, ds.windows), ds, CHANNEL_COEFFS, warmup_s=WARMUP_S)
     assert total == pytest.approx(0.0, abs=1e-12)
     for ch in CHANNELS:
         assert per_channel[ch] == pytest.approx(0.0, abs=1e-12)
@@ -229,7 +229,7 @@ def test_dataset_loss_warmup_seconds_to_steps_conversion():
             sim[ch][:150] += 1e6  # only the last sample is scored
         return sim
 
-    total, per_channel = dataset_loss(rollout_perturb_early, ds, CHANNEL_COEFFS, warmup_s=1.50)
+    total, per_channel = dataset_loss(map(rollout_perturb_early, ds.windows), ds, CHANNEL_COEFFS, warmup_s=1.50)
     assert total == pytest.approx(0.0, abs=1e-12)
     for ch in CHANNELS:
         assert per_channel[ch] == pytest.approx(0.0, abs=1e-12)
@@ -249,7 +249,7 @@ def test_dataset_loss_aggregates_as_arithmetic_mean():
         sim["yaw_rate"][WARMUP_STEPS:] += offset
         return sim
 
-    total, per_channel = dataset_loss(rollout, ds, CHANNEL_COEFFS, warmup_s=WARMUP_S)
+    total, per_channel = dataset_loss(map(rollout, ds.windows), ds, CHANNEL_COEFFS, warmup_s=WARMUP_S)
 
     contrib0 = CHANNEL_COEFFS["yaw_rate"] * (0.1**2)
     contrib1 = CHANNEL_COEFFS["yaw_rate"] * (0.3**2)
@@ -273,11 +273,12 @@ def test_dataset_loss_mirror_invariance_under_symmetric_sim():
     ds_orig = _make_dataset([w])
     ds_mirr = _make_dataset([w_mirr])
 
-    def rollout(window: Window) -> dict[str, np.ndarray]:
-        return _sim_from_real(window)
-
-    total_orig, per_orig = dataset_loss(rollout, ds_orig, CHANNEL_COEFFS, warmup_s=WARMUP_S)
-    total_mirr, per_mirr = dataset_loss(rollout, ds_mirr, CHANNEL_COEFFS, warmup_s=WARMUP_S)
+    total_orig, per_orig = dataset_loss(
+        map(_sim_from_real, ds_orig.windows), ds_orig, CHANNEL_COEFFS, warmup_s=WARMUP_S
+    )
+    total_mirr, per_mirr = dataset_loss(
+        map(_sim_from_real, ds_mirr.windows), ds_mirr, CHANNEL_COEFFS, warmup_s=WARMUP_S
+    )
 
     assert total_orig == pytest.approx(total_mirr, abs=1e-12)
     for ch in CHANNELS:

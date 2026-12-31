@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.fast_rollout import FastRollout
 from gymkhana_sysid.loss import dataset_loss
 from gymkhana_sysid.sensitivity import (
     FROZEN_PARAMS,
@@ -43,13 +44,11 @@ def test_delta_zero_reproduces_baseline(synthetic_bag_npz):
     """For every candidate, δ=0 yields the same loss as a clean dataset_loss
     call — catches accidental param mutation across iterations."""
     from gymkhana_sysid.dataset import load_dataset
-    from gymkhana_sysid.rollout import Rollout
 
     ds = load_dataset(synthetic_bag_npz, mirror=False, window_length_s=1.0, stride_s=5.0)
-    with Rollout() as r:
-        r.set_params(SYSID_PARAMS)
-        expected_total, _ = dataset_loss(r.run, ds)
-        rows = run_sweep(r, ds, SYSID_PARAMS, candidates=STAGE1_CANDIDATES, deltas=(0.0,))
+    r = FastRollout(SYSID_PARAMS)
+    expected_total, _ = dataset_loss(r.run_all(ds.windows), ds)
+    rows = run_sweep(r, ds, SYSID_PARAMS, candidates=STAGE1_CANDIDATES, deltas=(0.0,))
 
     assert len(rows) == len(STAGE1_CANDIDATES)
     for row in rows:

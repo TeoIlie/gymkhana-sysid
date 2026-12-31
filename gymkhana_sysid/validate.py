@@ -28,8 +28,7 @@ whose union loss would be a compromise — large variance on a channel means the
 balanced coefficients are averaging over disagreeing bags.
 
 To compare two parameter sets, run twice with different `--params` /
-`--out-dir` and diff `metrics.txt`. Replaces the prior split between
-`compare_loss.py` and the `__main__` blocks of `dataset.py` / `rollout.py`.
+`--out-dir` and diff `metrics.txt`.
 
 Examples:
   python -m gymkhana_sysid.validate --bag bag.npz [--params tuned.yaml] [--mirror]
@@ -48,8 +47,8 @@ from scipy.signal import savgol_filter
 
 from gymkhana_sysid.dataset import CHANNELS, Dataset, Window, load_dataset_tagged
 from gymkhana_sysid.env import ERPM_WHEEL_RADIUS, SYSID_PARAMS
+from gymkhana_sysid.fast_rollout import FastRollout, to_loss_channels
 from gymkhana_sysid.loss import CHANNEL_COEFFS, window_loss
-from gymkhana_sysid.rollout import Rollout
 
 
 def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirror: bool = False) -> None:
@@ -209,20 +208,6 @@ def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirro
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     fig.savefig(out_path, dpi=120, bbox_inches="tight")
     plt.close(fig)
-
-
-def _debug_to_loss_sim(traces: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """Convert `Rollout.run_debug` output to the channel dict `window_loss` consumes."""
-    return {
-        "yaw_rate": traces["ang_vel_z"],
-        "v_y": traces["linear_vel_y"],
-        "a_x": traces["a_x"],
-        "v_x": traces["linear_vel_x"],
-        "omega": 0.5 * (traces["omega_front"] + traces["omega_rear"]),
-        "pose": np.stack([traces["pose_x"], traces["pose_y"]], axis=-1),
-        "yaw": traces["pose_theta"],
-        "beta": traces["beta"],
-    }
 
 
 def _check_yaw_continuity(
@@ -678,72 +663,66 @@ def main(argv: list[str] | None = None) -> int:
     per_bag_per_channel_mean: dict[str, dict[str, float]] = {}
     all_continuity_failures: list[tuple[str, int, float, float]] = []
 
-    with Rollout(params=params) as rollout:
-        for bp, ds in per_bag_datasets:
-            # multi=False keeps the legacy flat layout for single-bag callers.
-            bag_subdir = (out_dir / bp.stem) if multi else out_dir
-            bag_subdir.mkdir(parents=True, exist_ok=True)
+    rollout = FastRollout(params, dt=combined.dt)
+    for bp, ds in per_bag_datasets:
+        # multi=False keeps the legacy flat layout for single-bag callers.
+        bag_subdir = (out_dir / bp.stem) if multi else out_dir
+        bag_subdir.mkdir(parents=True, exist_ok=True)
 
-            _plot_dataset_overview(ds, str(bp), str(bag_subdir / "dataset_overview.png"), mirror=False)
-            print(f"saved {bag_subdir / 'dataset_overview.png'}")
-            if args.mirror:
-                _plot_dataset_overview(ds, str(bp), str(bag_subdir / "dataset_overview_mirror.png"), mirror=True)
-                print(f"saved {bag_subdir / 'dataset_overview_mirror.png'}")
+        _plot_dataset_overview(ds, str(bp), str(bag_subdir / "dataset_overview.png"), mirror=False)
+        print(f"saved {bag_subdir / 'dataset_overview.png'}")
+        if args.mirror:
+            _plot_dataset_overview(ds, str(bp), str(bag_subdir / "dataset_overview_mirror.png"), mirror=True)
+            print(f"saved {bag_subdir / 'dataset_overview_mirror.png'}")
 
-            originals = [w for w in ds.windows if not w.is_mirrored]
-            # One sim per original window — traces feed both the overlay and the loss.
-            # Mirrored windows still need their own pass through `rollout.run`.
-            sim_traces = [rollout.run_debug(w) for w in originals]
-            _plot_rollout_overlay(
-                ds,
-                originals,
-                sim_traces,
-                str(bp),
-                str(bag_subdir / "rollout_overlay.png"),
-                warmup_s=args.warmup_s,
-            )
-            print(f"saved {bag_subdir / 'rollout_overlay.png'}")
+        originals = [w for w in ds.windows if not w.is_mirrored]
+        sim_traces = rollout.run_debug_all(originals)
+        _plot_rollout_overlay(
+            ds,
+            originals,
+            sim_traces,
+            str(bp),
+            str(bag_subdir / "rollout_overlay.png"),
+            warmup_s=args.warmup_s,
+        )
+        print(f"saved {bag_subdir / 'rollout_overlay.png'}")
 
-            bag_failures = [(bp.stem, t0, ms, mr) for (t0, ms, mr) in _check_yaw_continuity(originals, sim_traces)]
-            for line in _format_continuity_lines(bag_failures):
-                print(line)
-            all_continuity_failures.extend(bag_failures)
+        bag_failures = [(bp.stem, t0, ms, mr) for (t0, ms, mr) in _check_yaw_continuity(originals, sim_traces)]
+        for line in _format_continuity_lines(bag_failures):
+            print(line)
+        all_continuity_failures.extend(bag_failures)
 
-            bag_totals: list[float] = []
-            bag_accum: dict[str, list[float]] = {ch: [] for ch in CHANNELS}
-            for w, tr in zip(originals, sim_traces):
-                total, per_ch = window_loss(_debug_to_loss_sim(tr), w, CHANNEL_COEFFS, warmup_steps)
-                bag_totals.append(total)
-                for ch in CHANNELS:
-                    bag_accum[ch].append(per_ch[ch])
-            for w in ds.windows:
-                if not w.is_mirrored:
-                    continue
-                total, per_ch = window_loss(rollout.run(w), w, CHANNEL_COEFFS, warmup_steps)
-                bag_totals.append(total)
-                for ch in CHANNELS:
-                    bag_accum[ch].append(per_ch[ch])
-
-            bag_total_loss = float(np.mean(bag_totals))
-            bag_per_channel = {ch: float(np.mean(bag_accum[ch])) for ch in CHANNELS}
-            per_bag_per_channel_mean[bp.stem] = bag_per_channel
-
-            if multi:
-                _write_metrics(
-                    str(bag_subdir / "metrics.txt"),
-                    bags=[bp],
-                    params_source=params_source,
-                    args=args,
-                    dataset=ds,
-                    total_loss=bag_total_loss,
-                    per_channel=bag_per_channel,
-                    continuity_failures=bag_failures,
-                )
-                print(f"saved {bag_subdir / 'metrics.txt'}")
-
-            totals.extend(bag_totals)
+        bag_totals: list[float] = []
+        bag_accum: dict[str, list[float]] = {ch: [] for ch in CHANNELS}
+        # Score the traces already plotted. Mirrored windows aren't plotted, so replay them here.
+        mirrored = [w for w in ds.windows if w.is_mirrored]
+        sims = [*map(to_loss_channels, sim_traces), *rollout.run_all(mirrored)]
+        for w, sim in zip([*originals, *mirrored], sims, strict=True):
+            total, per_ch = window_loss(sim, w, CHANNEL_COEFFS, warmup_steps)
+            bag_totals.append(total)
             for ch in CHANNELS:
-                accum[ch].extend(bag_accum[ch])
+                bag_accum[ch].append(per_ch[ch])
+
+        bag_total_loss = float(np.mean(bag_totals))
+        bag_per_channel = {ch: float(np.mean(bag_accum[ch])) for ch in CHANNELS}
+        per_bag_per_channel_mean[bp.stem] = bag_per_channel
+
+        if multi:
+            _write_metrics(
+                str(bag_subdir / "metrics.txt"),
+                bags=[bp],
+                params_source=params_source,
+                args=args,
+                dataset=ds,
+                total_loss=bag_total_loss,
+                per_channel=bag_per_channel,
+                continuity_failures=bag_failures,
+            )
+            print(f"saved {bag_subdir / 'metrics.txt'}")
+
+        totals.extend(bag_totals)
+        for ch in CHANNELS:
+            accum[ch].extend(bag_accum[ch])
 
     total_loss = float(np.mean(totals))
     per_channel = {ch: float(np.mean(accum[ch])) for ch in CHANNELS}

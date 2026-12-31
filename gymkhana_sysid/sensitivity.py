@@ -28,8 +28,8 @@ from typing import Sequence
 
 from gymkhana_sysid.dataset import CHANNELS, Dataset
 from gymkhana_sysid.env import SYSID_PARAMS
+from gymkhana_sysid.fast_rollout import FastRollout
 from gymkhana_sysid.loss import dataset_loss
-from gymkhana_sysid.rollout import Rollout
 
 DELTAS_DEFAULT: tuple[float, ...] = (-0.50, -0.25, -0.10, 0.0, +0.10, +0.25, +0.50)
 
@@ -121,7 +121,7 @@ def _perturbed_params(base: dict, name: str, delta: float, mode: str) -> dict:
 
 
 def run_sweep(
-    rollout: Rollout,
+    rollout: FastRollout,
     dataset: Dataset,
     base_params: dict,
     candidates: Sequence[str] = STAGE1_CANDIDATES,
@@ -132,7 +132,7 @@ def run_sweep(
 ) -> list[SweepRow]:
     """Sweep each candidate's value across `deltas`; return one row per (param, delta).
 
-    Re-uses one Rollout (one GKEnv) — only set_params changes between iterations.
+    Re-uses one FastRollout — only set_params changes between iterations.
     Catches FloatingPointError from the rollout's NaN guard and records inf rows.
     Asserts the δ=0 baseline is identical across candidates (catches param-mutation bugs).
     """
@@ -158,7 +158,7 @@ def run_sweep(
                 params = _perturbed_params(base_params, name, delta, mode)
                 rollout.set_params(params)
                 try:
-                    total, per_channel = dataset_loss(rollout.run, dataset)
+                    total, per_channel = dataset_loss(rollout.run_all(dataset.windows), dataset)
                 except FloatingPointError:
                     total = math.inf
                     per_channel = {ch: math.inf for ch in CHANNELS}
@@ -244,8 +244,9 @@ if __name__ == "__main__":
     print(f"  {len(ds.windows)} windows")
     print(f"Sweep: {args.candidates} × {len(deltas)} deltas = {len(candidates) * len(deltas)} evals")
 
-    with Rollout() as r:
-        rows = run_sweep(r, ds, dict(SYSID_PARAMS), candidates, deltas, mode=args.mode, allow_frozen=allow_frozen)
+    rows = run_sweep(
+        FastRollout(dt=ds.dt), ds, dict(SYSID_PARAMS), candidates, deltas, mode=args.mode, allow_frozen=allow_frozen
+    )
 
     with out_csv.open("w") as f:
         w = csv.writer(f)
