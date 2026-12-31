@@ -1,20 +1,18 @@
 """Single-call validation/debugging entry point for the STD sysid pipeline.
 
 Given one or more 100 Hz Vicon NPZ bags and a parameter set, produces sim-vs-real
-plots plus a metrics.txt whose `balanced CHANNEL_COEFFS` block is meant to be
-copy-pasted into `loss.py` to balance channel contributions before launching a
-study. The aggregated loss matches what `study.py` minimizes (equal-per-window
-across all bags), so coefficients tuned here transfer directly.
+plots plus a metrics.txt with the loss and each channel's error. The aggregated
+loss matches what `study.py` minimizes (equal-per-window across all bags).
 
 Single-bag layout (flat, default for one --bag):
   - dataset_overview.png            — windowed bag signals
   - dataset_overview_mirror.png     — same, mirrored windows (with --mirror)
   - rollout_overlay.png             — sim vs real, one segment per window
-  - metrics.txt                     — window counts, drop counts, total + per-channel loss
+  - metrics.txt                     — window counts, drop counts, loss + per-channel MSE
 
 Multi-bag layout (--out-dir required, one subdir per bag):
   <out-dir>/
-    metrics.txt                     — aggregated total + per-channel + per-bag raw_MSE table
+    metrics.txt                     — aggregated loss + per-channel MSE + per-bag MSE table
     <bag_stem_A>/
       dataset_overview.png
       dataset_overview_mirror.png   (with --mirror)
@@ -23,9 +21,9 @@ Multi-bag layout (--out-dir required, one subdir per bag):
     <bag_stem_B>/
       ...
 
-The per-bag raw_MSE block in the aggregated metrics.txt flags heterogeneous bags
+The per-bag MSE block in the aggregated metrics.txt flags heterogeneous bags
 whose union loss would be a compromise — large variance on a channel means the
-balanced coefficients are averaging over disagreeing bags.
+fit is averaging over disagreeing bags.
 
 To compare two parameter sets, run twice with different `--params` /
 `--out-dir` and diff `metrics.txt`.
@@ -39,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -48,7 +47,7 @@ from scipy.signal import savgol_filter
 from gymkhana_sysid.dataset import CHANNELS, Dataset, Window, load_dataset_tagged
 from gymkhana_sysid.env import ERPM_WHEEL_RADIUS, SYSID_PARAMS
 from gymkhana_sysid.fast_rollout import FastRollout, to_loss_channels
-from gymkhana_sysid.loss import CHANNEL_COEFFS, window_loss
+from gymkhana_sysid.loss import CHANNEL_FLOORS, CHANNEL_PRIORITIES, WARMUP_S, dataset_loss
 
 
 def _plot_dataset_overview(dataset: Dataset, npz_path: str, out_path: str, mirror: bool = False) -> None:
@@ -438,75 +437,37 @@ def _plot_rollout_overlay(
     plt.close(fig)
 
 
-def _format_channel_table(per_channel: dict[str, float]) -> list[str]:
-    """Per-channel breakdown: contribution | raw MSE | coeff | balanced_coeff.
+def _format_channel_table(mse: dict[str, float]) -> list[str]:
+    """Per-channel breakdown: MSE | RMSE | floor | priority.
 
-    `contribution = coeff · raw`, so raw is recovered by division. When
-    `coeff == 0` the channel is plumbed but disabled — raw is not knowable
-    from contribution alone, so it's reported as `n/a`.
-
-    `balanced_coeff = 1 / raw_MSE`: the coefficient that would make this
-    channel contribute exactly 1.0 at the current params. Drop these in as
-    CHANNEL_COEFFS to balance contributions across channels at nominal.
+    RMSE is in the channel's own units, so it can be compared with the signal directly.
+    An MSE near its floor means the channel no longer drives the loss.
     """
-    header = f"{'channel':<10} {'contribution':>14} {'raw_MSE':>14} {'coeff':>10} {'balanced_coeff':>16}"
-    rule = "-" * len(header)
-    lines = [header, rule]
-    balanced: dict[str, float | None] = {}
+    header = f"{'channel':<10} {'MSE':>14} {'RMSE':>12} {'floor':>12} {'priority':>10}"
+    lines = [header, "-" * len(header)]
     for ch in CHANNELS:
-        contrib = per_channel.get(ch, float("nan"))
-        coeff = CHANNEL_COEFFS[ch]
-        if coeff != 0.0:
-            raw = contrib / coeff
-            raw_str = f"{raw:>14.6f}"
-            if raw > 0.0:
-                bal = 1.0 / raw
-                balanced[ch] = bal
-                bal_str = f"{bal:>16.6f}"
-            else:
-                balanced[ch] = None
-                bal_str = f"{'n/a':>16}"
-        else:
-            balanced[ch] = None
-            raw_str = f"{'n/a':>14}"
-            bal_str = f"{'n/a':>16}"
-        lines.append(f"{ch:<10} {contrib:>14.6f} {raw_str} {coeff:>10.4f} {bal_str}")
-
-    lines.append("")
-    lines.append("balanced CHANNEL_COEFFS (copy-paste into loss.py):")
-    for ch in CHANNELS:
-        bal = balanced[ch]
-        val_str = f"{bal:.4f}" if bal is not None else "None  # n/a"
-        lines.append(f'    "{ch}": {val_str},')
+        rmse = float(np.sqrt(mse[ch]))
+        lines.append(
+            f"{ch:<10} {mse[ch]:>14.6f} {rmse:>12.6f} {CHANNEL_FLOORS[ch]:>12.6f} {CHANNEL_PRIORITIES[ch]:>10.2f}"
+        )
     return lines
 
 
-def _format_per_bag_raw_mse_table(per_bag_per_channel: dict[str, dict[str, float]]) -> list[str]:
-    """Per-bag raw MSE per channel — sanity-check that bags agree.
+def _format_per_bag_mse_table(per_bag_mse: dict[str, dict[str, float]]) -> list[str]:
+    """Per-bag MSE per channel — sanity-check that bags agree.
 
-    raw_MSE = contribution / coeff (matches `_format_channel_table`). Large
-    variance across bags on a channel means the bag set is heterogeneous enough
-    that the union loss is a compromise; consider dropping or reweighting an
-    outlier bag before relying on `balanced CHANNEL_COEFFS`.
+    Large variance across bags on a channel means the bag set is heterogeneous enough
+    that the union loss is a compromise; consider dropping an outlier bag.
     """
     # Sort explicitly so column order doesn't depend on caller's dict insertion order.
-    bag_stems = sorted(per_bag_per_channel.keys())
+    bag_stems = sorted(per_bag_mse.keys())
     col_w = max(12, max(len(s) for s in bag_stems) + 2)
-    lines = ["per-bag raw_MSE (sanity check — large variance across bags = bag selection issue):"]
+    lines = ["per-bag MSE (sanity check — large variance across bags = bag selection issue):"]
     header = f"  {'channel':<10}" + "".join(f"{s:>{col_w}}" for s in bag_stems)
     lines.append(header)
     lines.append("  " + "-" * (len(header) - 2))
     for ch in CHANNELS:
-        coeff = CHANNEL_COEFFS[ch]
-        row = f"  {ch:<10}"
-        for stem in bag_stems:
-            contrib = per_bag_per_channel[stem].get(ch, float("nan"))
-            if coeff != 0.0:
-                raw = contrib / coeff
-                row += f"{raw:>{col_w}.6f}"
-            else:
-                row += f"{'n/a':>{col_w}}"
-        lines.append(row)
+        lines.append(f"  {ch:<10}" + "".join(f"{per_bag_mse[stem][ch]:>{col_w}.6f}" for stem in bag_stems))
     return lines
 
 
@@ -518,13 +479,13 @@ def _write_metrics(
     args: argparse.Namespace,
     dataset: Dataset,
     total_loss: float,
-    per_channel: dict[str, float],
+    mse: dict[str, float],
     continuity_failures: list[tuple[str, int, float, float]],
-    per_bag_per_channel: dict[str, dict[str, float]] | None = None,
+    per_bag_mse: dict[str, dict[str, float]] | None = None,
 ) -> None:
     """Write `metrics.txt`. ``bags`` is the list scoping this report (one entry
-    for a per-bag file, all bags for the aggregated file). ``per_bag_per_channel``
-    enables the raw_MSE diagnostic block — only meaningful when N>1, ignored
+    for a per-bag file, all bags for the aggregated file). ``per_bag_mse``
+    enables the MSE diagnostic block — only meaningful when N>1, ignored
     otherwise.
     """
     n_originals = sum(not w.is_mirrored for w in dataset.windows)
@@ -551,10 +512,10 @@ def _write_metrics(
         "",
         f"total_loss: {total_loss:.6f}",
         "",
-        *_format_channel_table(per_channel),
+        *_format_channel_table(mse),
     ]
-    if per_bag_per_channel is not None and len(per_bag_per_channel) > 1:
-        lines.extend(["", *_format_per_bag_raw_mse_table(per_bag_per_channel)])
+    if per_bag_mse is not None and len(per_bag_mse) > 1:
+        lines.extend(["", *_format_per_bag_mse_table(per_bag_mse)])
     lines.extend(["", *_format_continuity_lines(continuity_failures)])
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as f:
@@ -580,7 +541,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--window-length-s", type=float, default=1.5)
     p.add_argument("--stride-s", type=float, default=0.5)
     p.add_argument("--min-speed", type=float, default=0.3)
-    p.add_argument("--warmup-s", type=float, default=0.2)
+    p.add_argument("--warmup-s", type=float, default=WARMUP_S)
     p.add_argument(
         "--mirror",
         action=argparse.BooleanOptionalAction,
@@ -658,9 +619,9 @@ def main(argv: list[str] | None = None) -> int:
             f"leaves no scored samples (shortest window has {min_window_len} samples)"
         )
 
-    totals: list[float] = []
-    accum: dict[str, list[float]] = {ch: [] for ch in CHANNELS}
-    per_bag_per_channel_mean: dict[str, dict[str, float]] = {}
+    all_windows: list[Window] = []
+    all_sims: list[dict[str, np.ndarray]] = []
+    per_bag_mse: dict[str, dict[str, float]] = {}
     all_continuity_failures: list[tuple[str, int, float, float]] = []
 
     rollout = FastRollout(params, dt=combined.dt)
@@ -692,20 +653,14 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         all_continuity_failures.extend(bag_failures)
 
-        bag_totals: list[float] = []
-        bag_accum: dict[str, list[float]] = {ch: [] for ch in CHANNELS}
         # Score the traces already plotted. Mirrored windows aren't plotted, so replay them here.
         mirrored = [w for w in ds.windows if w.is_mirrored]
+        windows = [*originals, *mirrored]
         sims = [*map(to_loss_channels, sim_traces), *rollout.run_all(mirrored)]
-        for w, sim in zip([*originals, *mirrored], sims, strict=True):
-            total, per_ch = window_loss(sim, w, CHANNEL_COEFFS, warmup_steps)
-            bag_totals.append(total)
-            for ch in CHANNELS:
-                bag_accum[ch].append(per_ch[ch])
-
-        bag_total_loss = float(np.mean(bag_totals))
-        bag_per_channel = {ch: float(np.mean(bag_accum[ch])) for ch in CHANNELS}
-        per_bag_per_channel_mean[bp.stem] = bag_per_channel
+        bag_total_loss, bag_mse = dataset_loss(sims, replace(ds, windows=windows), warmup_s=args.warmup_s)
+        per_bag_mse[bp.stem] = bag_mse
+        all_windows.extend(windows)
+        all_sims.extend(sims)
 
         if multi:
             _write_metrics(
@@ -715,21 +670,17 @@ def main(argv: list[str] | None = None) -> int:
                 args=args,
                 dataset=ds,
                 total_loss=bag_total_loss,
-                per_channel=bag_per_channel,
+                mse=bag_mse,
                 continuity_failures=bag_failures,
             )
             print(f"saved {bag_subdir / 'metrics.txt'}")
 
-        totals.extend(bag_totals)
-        for ch in CHANNELS:
-            accum[ch].extend(bag_accum[ch])
-
-    total_loss = float(np.mean(totals))
-    per_channel = {ch: float(np.mean(accum[ch])) for ch in CHANNELS}
+    # Scored over every window at once, as a study does. It isn't the mean of the per-bag losses.
+    total_loss, mse = dataset_loss(all_sims, replace(combined, windows=all_windows), warmup_s=args.warmup_s)
 
     print(f"\ntotal_loss = {total_loss:.6f}")
     print()
-    for line in _format_channel_table(per_channel):
+    for line in _format_channel_table(mse):
         print(line)
 
     metrics_path = out_dir / "metrics.txt"
@@ -740,9 +691,9 @@ def main(argv: list[str] | None = None) -> int:
         args=args,
         dataset=combined,
         total_loss=total_loss,
-        per_channel=per_channel,
+        mse=mse,
         continuity_failures=all_continuity_failures,
-        per_bag_per_channel=per_bag_per_channel_mean if multi else None,
+        per_bag_mse=per_bag_mse if multi else None,
     )
     print(f"saved {metrics_path}")
     return 0

@@ -48,7 +48,7 @@ from optuna.trial import TrialState
 from gymkhana_sysid.dataset import Dataset, load_datasets
 from gymkhana_sysid.env import GYMKHANA_VERSION, SYSID_PARAMS
 from gymkhana_sysid.fast_rollout import FastRollout
-from gymkhana_sysid.loss import dataset_loss
+from gymkhana_sysid.loss import LOSS_ID, dataset_loss, loss_settings, relative_error
 from gymkhana_sysid.search_spaces import STAGE_SPACES, apply_trial_params
 
 _LOG = logging.getLogger("sysid.study")
@@ -77,9 +77,8 @@ class Objective:
     raising ``AssertionError: Should not reach.`` in ``_run_trial`` — pruning is
     the correct signal for a degenerate trial.
 
-    If ``wandb_run`` is provided, logs per-trial value + per-channel loss
-    contributions (``contrib/<ch>`` = ``CHANNEL_COEFFS[ch] * MSE_ch``) +
-    suggested params keyed by trial number. Diverged trials log ``value=inf``
+    If ``wandb_run`` is provided, logs per-trial value + per-channel MSE
+    (``mse/<ch>``) + suggested params keyed by trial number. Diverged trials log ``value=inf``
     so they show up in the wandb chart, but Optuna records them as PRUNED.
     """
 
@@ -107,16 +106,16 @@ class Objective:
         self.rollout.set_params(apply_trial_params(self.base_params, values))
         diverged = False
         try:
-            total, per_channel = dataset_loss(self.rollout.run_all(self.dataset.windows), self.dataset)
+            total, mse = dataset_loss(self.rollout.run_all(self.dataset.windows), self.dataset)
         except FloatingPointError:
             diverged = True
             total = math.inf
-            per_channel = {}
+            mse = {}
 
         if self.wandb_run is not None:
             log_dict: dict = {"trial": trial.number, "value": total, "diverged": int(diverged)}
-            for ch, v in per_channel.items():
-                log_dict[f"contrib/{ch}"] = v
+            for ch, v in mse.items():
+                log_dict[f"mse/{ch}"] = v
             for k, v in values.items():
                 log_dict[f"param/{k}"] = v
             self.wandb_run.log(log_dict, step=trial.number)
@@ -170,7 +169,8 @@ def build_study(
 
     ``start="base"`` centres CMA-ES on the base params instead of the middle of the bounds.
     A resumed study keeps the start it was created with. It raises ``ValueError`` if it was
-    created from other base params, because its trials wouldn't be comparable.
+    created from other base params or with another loss (including studies from before the
+    loss was recorded), because its trials wouldn't be comparable.
     """
     if start not in START_MODES:
         raise ValueError(f"start must be one of {START_MODES}, got {start!r}")
@@ -193,6 +193,7 @@ def build_study(
         if point is not None:
             study.set_user_attr("base_params", {k: base_params[k] for k in SYSID_PARAMS})
         study.set_user_attr("start", start)
+        study.set_user_attr("loss", loss_settings())
         if point is not None:
             study.enqueue_trial(point, user_attrs={BASE_TRIAL_ATTR: True})
     else:
@@ -200,6 +201,17 @@ def build_study(
         # the study is older. Read the trials first to keep that true while the creator is starting.
         has_trials = bool(study.get_trials(deepcopy=False))
         attrs = study.user_attrs
+        recorded_loss, current_loss = attrs.get("loss"), loss_settings()
+        if recorded_loss != current_loss and (recorded_loss is not None or has_trials):
+            if recorded_loss is None:
+                what = "before the loss was recorded"
+            else:
+                what = "with a different loss: " + ", ".join(
+                    k for k, v in current_loss.items() if recorded_loss.get(k) != v
+                )
+            raise ValueError(
+                f"Study {study_name!r} was run {what}. Use a new study name, or move {journal_path} away first."
+            )
         if base_params is not None and "base_params" in attrs:
             changed = [k for k, v in attrs["base_params"].items() if base_params[k] != v]
             if changed:
@@ -208,7 +220,7 @@ def build_study(
                     f"Use a new study name, or move {journal_path} away first."
                 )
         if "start" not in attrs:
-            study.set_user_attr("start", "center" if has_trials else start)
+            study.set_user_attr("start", start)
         recorded = study.user_attrs["start"]
         if recorded != start:
             _LOG.warning("Study %s already started from %r; --start %s has no effect", study_name, recorded, start)
@@ -341,6 +353,7 @@ def main(argv: list[str] | None = None) -> int:
             "seed": SEED,
             "mirror": args.mirror,
             "start": start,
+            "loss": loss_settings(),
             "gymkhana_version": GYMKHANA_VERSION,
             "search_space": {k: [d.low, d.high] for k, d in space.items()},
         },
@@ -356,7 +369,10 @@ def main(argv: list[str] | None = None) -> int:
         # Objective maps divergence to TrialPruned; if every trial pruned, best_value/best_params raise.
         has_completed = any(t.state == TrialState.COMPLETE for t in study.trials)
         keep_base = has_completed and base_value is not None and study.best_value >= base_value
+        # The loss is a sum of logs, so compare two values through relative_error, not their ratio.
+        relative = relative_error(study.best_value, base_value) if has_completed and base_value is not None else None
         wandb_run.summary["base_value"] = base_value
+        wandb_run.summary["relative_error"] = relative
         wandb_run.summary["kept_base_params"] = keep_base
         wandb_run.summary["best_value"] = study.best_value if has_completed else None
         wandb_run.summary["best_params"] = study.best_params if has_completed else None
@@ -369,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    relative_label = "n/a" if relative is None else f"{relative:.4f} (typical channel MSE, best relative to base)"
     timestamp = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
     # One `# bag:` line per bag — six-month-from-now-you finds this YAML and
     # immediately knows what produced it without needing wandb or the journal.
@@ -385,14 +402,16 @@ def main(argv: list[str] | None = None) -> int:
         f"# seed: {SEED}\n"
         f"# n_trials: {len(study.trials)}\n"
         f"# start: {start}\n"
+        f"# loss: {LOSS_ID}\n"
         f"# base_value: {base_label}\n"
         f"# best_value: {study.best_value}\n"
+        f"# relative_error: {relative_label}\n"
         f"# best_params: {study.best_params}\n"
         + ("# No trial beat the base params, so this file keeps them.\n" if keep_base else "")
         + "\n"
     )
     dump_best_params(study, base_params, out_yaml, header, keep_base)
-    change = f" ({study.best_value / base_value - 1:+.1%})" if base_value else ""
+    change = "" if relative is None else f" (typical channel MSE {relative - 1:+.1%})"
     _LOG.info("Loss: base %s -> best %.6f%s", base_label, study.best_value, change)
     if keep_base:
         _LOG.warning("No trial improved on the base params; keeping them")
