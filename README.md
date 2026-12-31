@@ -90,9 +90,10 @@ Then run the three stages in order. Each one starts from the previous stage's re
 Running a study again with the same bags and stage continues it, but stops with an error if the base params changed. Set `WANDB_MODE=offline` to run without a wandb
 account.
 
-Studies start from `gymkhana_sysid/params/f1tenth_std.yaml` unless you pass base params. A params file, for a study
-or for `validate`, must have a finite number for every key in that file. To use a finished set in the simulator, copy
-it to `gymkhana/envs/params/` in Gym-Khana and open a PR there.
+Studies start from the `f1tenth_std` parameters in the pinned gymkhana version unless you pass base params. A params
+file, for a study or for `validate`, must have a finite number for every key in that set. To use a finished set in the
+simulator, copy it to `gymkhana/envs/params/` in Gym-Khana and open a PR there. Give it a new name: overwriting
+`f1tenth_std` would move the starting point here at the next gymkhana upgrade.
 
 The first trial of a new study scores the base params. The log and the YAML header show that loss (`base_value`) next to
 the best one, and if nothing beats it, the file keeps the base values. By default the search itself starts at the centre of

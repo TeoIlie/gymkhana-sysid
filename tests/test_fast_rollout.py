@@ -6,10 +6,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import yaml
+from gymkhana.envs.gymkhana_env import GKEnv
 
 from gymkhana_sysid.dataset import CHANNELS, Window, load_dataset, mirror_window
-from gymkhana_sysid.env import PARAMS_DIR, SYSID_PARAMS
+from gymkhana_sysid.env import SYSID_PARAMS
 from gymkhana_sysid.fast_rollout import FastRollout, to_loss_channels
 from gymkhana_sysid.loss import dataset_loss
 
@@ -60,7 +60,7 @@ def reference():
 
 PARAM_SETS = {
     "default": dict(SYSID_PARAMS),
-    "covers_v2": yaml.safe_load((PARAMS_DIR / "f1tenth_std_covers_v2.yaml").read_text()),
+    "covers_v2": GKEnv.f1tenth_std_covers_v2_params(),
     "bang_bang_steering": {**SYSID_PARAMS, "T_steer": 0.0},
 }
 

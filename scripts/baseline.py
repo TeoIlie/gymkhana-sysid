@@ -16,25 +16,25 @@ import math
 import sys
 from pathlib import Path
 
-import yaml
+from gymkhana.envs.gymkhana_env import GKEnv
 
 from gymkhana_sysid.dataset import load_datasets
-from gymkhana_sysid.env import GYMKHANA_VERSION, PARAMS_DIR
+from gymkhana_sysid.env import GYMKHANA_VERSION, SYSID_PARAMS
 from gymkhana_sysid.fast_rollout import FastRollout
 from gymkhana_sysid.loss import dataset_loss
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BAG = REPO_ROOT / "bags" / "normal_driving_low_fric" / "1-normal_100Hz.npz"
 BASELINE = Path(__file__).with_name("baseline.json")
-PARAM_SETS = {"f1tenth_std": "f1tenth_std.yaml", "covers_v2": "f1tenth_std_covers_v2.yaml"}
+PARAM_SETS = {"f1tenth_std": SYSID_PARAMS, "covers_v2": GKEnv.f1tenth_std_covers_v2_params()}
 REL_TOL = 1e-5
 
 
 def compute() -> dict:
     dataset = load_datasets([str(BAG)])
     runs = {}
-    for name, filename in PARAM_SETS.items():
-        rollout = FastRollout(yaml.safe_load((PARAMS_DIR / filename).read_text()), dataset.dt)
+    for name, params in PARAM_SETS.items():
+        rollout = FastRollout(params, dataset.dt)
         loss, per_channel = dataset_loss(rollout.run_all(dataset.windows), dataset)
         runs[name] = {"windows": len(dataset.windows), "loss": loss, "per_channel": per_channel}
     return runs
