@@ -1,8 +1,8 @@
 """STD system identification loss function.
 
 Pure functions for scoring sim-vs-real trajectories. The Optuna objective
-will call `dataset_loss(rollout_fn, dataset)` with a closure capturing the
-trial's parameter dict, keeping this module independent of Optuna and the env.
+calls `dataset_loss(sims, dataset)` with one simulated window per real one, keeping
+this module independent of Optuna and the simulator.
 
 Sim signals are passed as `dict[str, np.ndarray]` keyed by CHANNELS (from
 dataset.py). Each array has shape (N+1,) matching Window.real_*.
@@ -28,7 +28,7 @@ See "How the search works" in README.md for the design decisions.
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Iterable
 
 import numpy as np
 
@@ -90,11 +90,12 @@ def window_loss(
 
 
 def dataset_loss(
-    rollout_fn: Callable[[Window], dict[str, np.ndarray]],
+    sims: Iterable[dict[str, np.ndarray]],
     dataset: Dataset,
     coeffs: dict[str, float] = CHANNEL_COEFFS,
     warmup_s: float = 0.2,
 ) -> tuple[float, dict[str, float]]:
+    """Mean loss over windows; `sims` holds one channel dict per `dataset.windows` entry, in order."""
     warmup_steps = int(round(warmup_s / dataset.dt))
     signal_len = len(dataset.windows[0].real_v_x)
     if warmup_steps >= signal_len:
@@ -106,8 +107,7 @@ def dataset_loss(
     totals: list[float] = []
     per_channel_accum: dict[str, list[float]] = {ch: [] for ch in CHANNELS}
 
-    for window in dataset.windows:
-        sim = rollout_fn(window)
+    for sim, window in zip(sims, dataset.windows, strict=True):
         total, per_channel = window_loss(sim, window, coeffs, warmup_steps)
         totals.append(total)
         for ch in CHANNELS:

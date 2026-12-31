@@ -17,9 +17,11 @@ import pytest
 import yaml
 
 from gymkhana_sysid.env import SYSID_PARAMS
-from gymkhana_sysid.rollout import Rollout
+from gymkhana_sysid.fast_rollout import FastRollout, to_loss_channels
 from gymkhana_sysid.search_spaces import SYMMETRIC_PAIRS, VEHICLE_DYN
 from gymkhana_sysid.study import Objective, build_study, dump_best_params
+
+from .gkenv_rollout import GKEnvRollout
 
 
 @pytest.fixture(scope="module")
@@ -29,8 +31,7 @@ def dataset(synthetic_dataset):
 
 @pytest.fixture(scope="module")
 def rollout():
-    with Rollout() as r:
-        yield r
+    return FastRollout()
 
 
 # ---------- smoke: 2-trial study runs and persists ----------
@@ -63,8 +64,8 @@ def test_diverged_trial_is_pruned(tmp_path, dataset, rollout):
 
     obj = Objective(dataset, rollout, dict(SYSID_PARAMS), VEHICLE_DYN)
 
-    # Patch Rollout.run to raise FloatingPointError every call.
-    with patch.object(Rollout, "run", side_effect=FloatingPointError("synthetic divergence")):
+    # Patch FastRollout.run_all to raise FloatingPointError every call.
+    with patch.object(FastRollout, "run_all", side_effect=FloatingPointError("synthetic divergence")):
         study.optimize(obj, n_trials=1)
 
     trial = study.trials[0]
@@ -115,7 +116,7 @@ def test_enqueue_trial_matches_direct_rollout(tmp_path, dataset, rollout):
     """Enqueue a trial at a known in-bounds point; the returned loss must
     match what a direct ``dataset_loss`` call gives for the same param dict.
     Catches bugs where apply_trial_params or set_params silently no-op
-    (e.g. wrong key, value not propagated to env).
+    (e.g. wrong key, value not propagated to the replay).
 
     NOTE: cannot use YAML defaults — Phase-2 deliberately set the vehicle_dyn
     lower bound for ``I_z`` to 0.05 (above the YAML default of 0.047)
@@ -127,10 +128,11 @@ def test_enqueue_trial_matches_direct_rollout(tmp_path, dataset, rollout):
     # Midpoint of every vehicle_dyn bound — guaranteed in-bounds.
     point = {name: 0.5 * (dist.low + dist.high) for name, dist in VEHICLE_DYN.items()}
 
-    # Direct path: overlay onto SYSID_PARAMS, set on env, run dataset_loss.
+    # Direct path: overlay onto SYSID_PARAMS and score a replay through the real env.
     direct_params = apply_trial_params(dict(SYSID_PARAMS), point)
-    rollout.set_params(direct_params)
-    direct_loss, _ = dataset_loss(rollout.run, dataset)
+    with GKEnvRollout(direct_params) as reference:
+        sims = [to_loss_channels(reference.run_debug(w)) for w in dataset.windows]
+    direct_loss, _ = dataset_loss(sims, dataset)
 
     # Optuna path: enqueue same point, run one trial through Objective.
     journal_path = tmp_path / "enqueue.journal"
@@ -139,7 +141,7 @@ def test_enqueue_trial_matches_direct_rollout(tmp_path, dataset, rollout):
     obj = Objective(dataset, rollout, dict(SYSID_PARAMS), VEHICLE_DYN)
     study.optimize(obj, n_trials=1)
 
-    assert study.trials[0].value == pytest.approx(direct_loss, rel=1e-6, abs=1e-9), (
+    assert study.trials[0].value == pytest.approx(direct_loss, rel=1e-3), (
         f"Enqueued trial value {study.trials[0].value} differs from direct "
         f"dataset_loss {direct_loss} — apply_trial_params or set_params likely no-opped."
     )
