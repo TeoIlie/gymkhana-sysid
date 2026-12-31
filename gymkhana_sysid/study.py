@@ -212,6 +212,9 @@ def build_study(
             raise ValueError(
                 f"Study {study_name!r} was run {what}. Use a new study name, or move {journal_path} away first."
             )
+        if recorded_loss is None:
+            # No trials yet: an interrupted creation. Record the loss now, or the first trial would lock the study.
+            study.set_user_attr("loss", current_loss)
         if base_params is not None and "base_params" in attrs:
             changed = [k for k, v in attrs["base_params"].items() if base_params[k] != v]
             if changed:

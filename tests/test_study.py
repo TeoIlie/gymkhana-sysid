@@ -290,6 +290,18 @@ def test_resume_with_other_loss_raises(tmp_path, monkeypatch):
         build_study("s", journal, 0, base, STEER_LAG)
 
 
+def test_study_without_trials_or_recorded_loss_is_adopted(tmp_path):
+    """A study whose creation was interrupted has no trials to protect, so it records the loss and carries on."""
+    journal = tmp_path / "empty.journal"
+    storage = optuna.storages.JournalStorage(optuna.storages.journal.JournalFileBackend(str(journal)))
+    optuna.create_study(study_name="empty", storage=storage)
+
+    study = build_study("empty", journal, 0, dict(SYSID_PARAMS), STEER_LAG)
+    assert study.user_attrs["loss"] == loss_settings()
+    study.optimize(lambda trial: trial.suggest_float("sv_max", 3.0, 7.0), n_trials=1)
+    build_study("empty", journal, 0, dict(SYSID_PARAMS), STEER_LAG)  # would raise without the record
+
+
 def test_resume_of_study_without_recorded_loss_raises(tmp_path):
     """Studies from before the loss was recorded used the weighted MSE, so their trials aren't comparable."""
     journal = tmp_path / "old.journal"
