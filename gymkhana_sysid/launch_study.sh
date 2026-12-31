@@ -2,7 +2,7 @@
 # Launch a parallel Optuna sysid study.
 #
 # Usage:
-#   ./launch_study.sh <bag.npz|bags.txt> <stage> [num_workers] [trials_per_worker] [base_params.yaml]
+#   ./launch_study.sh <bag.npz|bags.txt> <stage> [num_workers] [trials_per_worker] [base_params.yaml] [center|base]
 #
 # First arg is either a single .npz bag, or a .txt file containing one NPZ
 # path per line (blank lines and `#`-comments ignored; relative paths are
@@ -13,6 +13,9 @@
 # Total trials = num_workers * trials_per_worker. Each worker logs to a separate
 # wandb run under project 'f1tenth-sysid', grouped by the auto-derived study name.
 # Stage names come from STAGE_SPACES in search_spaces.py.
+#
+# The last arg sets where a new study's search starts: `center` of the bounds (default)
+# or the `base` params. Pass "" as base params to combine it with the default ones.
 #
 # Examples:
 #   ./launch_study.sh bags/rosbag2_2026_05_04-17_54_17_100Hz.npz steer_lag
@@ -29,7 +32,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 if [[ $# -lt 2 ]]; then
-    echo "Usage: $0 <bag.npz|bags.txt> <stage> [num_workers=4] [trials_per_worker=125] [base_params.yaml]"
+    echo "Usage: $0 <bag.npz|bags.txt> <stage> [num_workers=4] [trials_per_worker=125] [base_params.yaml] [center|base]"
     exit 1
 fi
 
@@ -38,6 +41,12 @@ STAGE="$2"
 NUM_WORKERS="${3:-4}"
 TRIALS_PER_WORKER="${4:-125}"
 BASE_PARAMS="${5:-}"
+START="${6:-center}"
+
+if [[ "$START" != center && "$START" != base ]]; then
+    echo "Error: start must be 'center' or 'base', got '$START'" >&2
+    exit 1
+fi
 
 if [[ ! -f "$BAG_ARG" ]]; then
     echo "Error: not found: $BAG_ARG" >&2
@@ -92,7 +101,7 @@ for b in "${BAGS[@]}"; do
     BAG_FLAGS+=(--bag "$b")
 done
 
-EXTRA_ARGS=()
+EXTRA_ARGS=(--start "$START")
 if [[ -n "$BASE_PARAMS" ]]; then
     EXTRA_ARGS+=(--base-params "$BASE_PARAMS")
 fi
@@ -110,6 +119,7 @@ echo "  stage:             $STAGE"
 echo "  workers:           $NUM_WORKERS"
 echo "  trials per worker: $TRIALS_PER_WORKER"
 echo "  total trials:      $TOTAL"
+echo "  search start:      $START"
 echo "  study name:        $NAME"
 echo "  storage:           studies/${NAME}.journal (Optuna JournalStorage)"
 echo "  wandb:             project f1tenth-sysid, group $NAME"
@@ -159,8 +169,20 @@ else
 fi
 
 echo "Waiting for workers..."
-# `|| true` so one failing worker doesn't trip set -e and abort the others
+# Checked one by one so a failing worker doesn't trip set -e and abort the others
 # mid-run (which would also kill the dashboard via the EXIT trap).
-wait "${PIDS[@]}" || true
+FAILED=0
+for i in "${!PIDS[@]}"; do
+    if ! wait "${PIDS[$i]}"; then
+        FAILED=$(( FAILED + 1 ))
+        LOG="studies/${NAME}_w$(( i + 1 )).log"
+        echo "[worker $(( i + 1 ))] failed, see $LOG:" >&2
+        tail -n 1 "$LOG" >&2
+    fi
+done
+if [[ $FAILED -eq $NUM_WORKERS ]]; then
+    echo "Error: all workers failed" >&2
+    exit 1
+fi
 echo "All workers done."
 echo "Best params YAML: results/${NAME}.yaml"

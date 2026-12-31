@@ -74,7 +74,7 @@ python -m gymkhana_sysid.validate --bag bags/normal_driving_low_fric/1-normal_10
 Then run the three stages in order. Each one starts from the previous stage's result:
 
 ```bash
-# launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params]
+# launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params] [center|base]
 ./gymkhana_sysid/launch_study.sh bags/may26_set1.txt steer_lag   4 125
 ./gymkhana_sysid/launch_study.sh bags/may26_set1.txt vehicle_dyn 4 125 results/may26_set1_steer_lag.yaml
 ./gymkhana_sysid/launch_study.sh bags/may26_set1.txt fine_tune   4 500 results/may26_set1_vehicle_dyn.yaml
@@ -82,17 +82,22 @@ Then run the three stages in order. Each one starts from the previous stage's re
 
 | Output | Where |
 |---|---|
-| Best parameters, with the bags, seed and gymkhana version in the header | `results/<study>.yaml` |
+| Best parameters, with the bags, seed, gymkhana version and the loss before and after in the header | `results/<study>.yaml` |
 | Optuna journal and worker logs | `studies/` |
 | Plots and metrics | `figures/` |
 | Live progress | Optuna dashboard at http://127.0.0.1:8080, and the `f1tenth-sysid` wandb project |
 
-Running a study again with the same bags and stage continues it. Set `WANDB_MODE=offline` to run without a wandb
+Running a study again with the same bags and stage continues it, but stops with an error if the base params changed. Set `WANDB_MODE=offline` to run without a wandb
 account.
 
 Studies start from `gymkhana_sysid/params/f1tenth_std.yaml` unless you pass base params. A params file, for a study
 or for `validate`, must have a finite number for every key in that file. To use a finished set in the simulator, copy
 it to `gymkhana/envs/params/` in Gym-Khana and open a PR there.
+
+The first trial of a new study scores the base params. The log and the YAML header show that loss (`base_value`) next to
+the best one, and if nothing beats it, the file keeps the base values. By default the search itself starts at the centre of
+the search ranges. To refine an earlier fit instead, start from its values by adding `base` as the last argument
+(`--start base` in `study.py`), under a new study name or with the old journal moved away.
 
 ### How the search works
 

@@ -18,7 +18,7 @@ ruff check . && ruff format --check .                         # what the lint wo
 python scripts/baseline.py                                    # losses on the 1-normal bag, ~5 s, not run in CI
 
 python -m gymkhana_sysid.validate --bag <bag.npz> [--params <yaml>]   # sim-vs-real plots and metrics in figures/
-./gymkhana_sysid/launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params]
+./gymkhana_sysid/launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params] [center|base]
 ```
 
 - Run `scripts/baseline.py` after touching the dataset, rollout, loss, starting parameters or the gymkhana version.
@@ -88,7 +88,13 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 - **`sv_min`** is never searched; it is set to `-sv_max` through `SYMMETRIC_PAIRS`.
 - **Studies resume by name** (`<bag or list stem>_<stage>`). Changing base parameters, bounds, `CHANNEL_COEFFS` or
   bags and running again mixes incomparable trials into the old study. Use a new name or move the old
-  `studies/<name>.journal` away first.
+  `studies/<name>.journal` away first. `build_study` only refuses changed base parameters, and only for studies that
+  recorded them.
+- **Trial 0 scores the base parameters** in new studies, for the before/after loss in the log and YAML header. CMA-ES
+  doesn't learn from it. Only the worker that creates the study queues it. Studies from before this have no base trial.
+  `base_value` comes from scoring the unmodified base separately, since trial 0 is clipped to the search bounds.
+- **`--start center|base`** sets where CMA-ES starts. `center` is the default because a base far from the optimum can
+  hold the search near it; `base` is for refining a good fit. It uses `CmaEsSampler(x0=...)`, deprecated in Optuna 4.9.
 - **Tests** use synthetic bags from `tests/conftest.py` (`make_npz`). The one exception compares `FastRollout` with
   `GKEnv` on `1-normal`.
 - **New files in `bags/` are gitignored** on purpose, as the repo is public. The exceptions are in `.gitignore`.
