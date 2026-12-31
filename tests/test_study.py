@@ -75,6 +75,20 @@ def test_diverged_trial_is_pruned(tmp_path, dataset, rollout):
     assert trial.value is None
 
 
+# ---------- incomplete base params fail the study instead of pruning every trial ----------
+
+
+def test_incomplete_base_params_raise(tmp_path, dataset, rollout):
+    study = build_study("incomplete_test", tmp_path / "incomplete.journal", seed=0)
+    # Not a searched key: the trial's own values would fill in a searched one.
+    base = {k: v for k, v in SYSID_PARAMS.items() if k != "s_max"}
+
+    with pytest.raises(ValueError, match="'s_max'"):
+        study.optimize(Objective(dataset, rollout, base, VEHICLE_DYN), n_trials=1)
+
+    assert study.trials[0].state == optuna.trial.TrialState.FAIL
+
+
 # ---------- dump_best_params round-trip ----------
 
 

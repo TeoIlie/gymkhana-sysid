@@ -211,6 +211,8 @@ def main(argv: list[str] | None = None) -> int:
     for b in bags:
         _LOG.info("  bag: %s", b)
     dataset = load_datasets([str(b) for b in bags], mirror=args.mirror)
+    # Built before the study is opened, so an incomplete base params file fails without touching the journal.
+    rollout = FastRollout(base_params, dt=dataset.dt)
     # Each window carries source_bag (stamped by load_datasets) — group for per-bag visibility.
     bag_window_counts = {b.stem: 0 for b in bags}
     for path, count in Counter(w.source_bag for w in dataset.windows).items():
@@ -243,7 +245,6 @@ def main(argv: list[str] | None = None) -> int:
             "search_space": {k: [d.low, d.high] for k, d in space.items()},
         },
     )
-    rollout = FastRollout(base_params, dt=dataset.dt)
     with wandb.init(**wandb_init_kwargs) as wandb_run:
         objective = Objective(dataset, rollout, base_params, space, wandb_run=wandb_run)
         _LOG.info("Running %d trials (stage=%s, |space|=%d, seed=%d)", args.n_trials, args.stage, len(space), SEED)
