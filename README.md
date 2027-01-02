@@ -32,12 +32,27 @@ A bag is an `.npz` file sampled at 100 Hz, with one array per signal:
 To use several bags in one study, list them in a `.txt` file, one path per line. Relative paths are resolved against
 the folder of the list file. Other files you put in `bags/` are gitignored.
 
-`bags/` includes 12 example bags recorded with a 1/10 scale F1TENTH car in May 2026: 5 of normal driving and 7 of
-drifting. The `may26_set1.txt` to `may26_set4.txt` lists each pair a normal bag with a drift bag, ready for a study.
+### Example bags
 
-Each example bag has a `_summary.png` next to it showing its path, speed, steering and heading. This is `1-normal`:
+`bags/` has one folder per set of 3D-printed tire covers, recorded with a 1/10 scale F1TENTH car. Each folder is named
+after the `GKEnv` method in Gym-Khana that returns the parameters identified from it:
 
-![Path, speed, steering and heading of the 1-normal bag](bags/normal_driving_low_fric/1-normal_summary.png)
+| Folder in `bags/` | Parameter file in Gym-Khana | Tire covers | Car mass | Recorded | Bags |
+|---|---|---|---|---|---|
+| `f1tenth_std_vehicle_params` | `f1tenth_std.yaml` (the default) | v1 | 3.58 kg | 2026-05-12 | 4 steering lag, 6 normal, 6 drift |
+| `f1tenth_std_covers_v2_params` | `f1tenth_std_covers_v2.yaml` | v2 | 3.633 kg | 2026-05-26 | 5 normal, 7 drift |
+
+- **Steering lag** was only recorded with v1, on high-friction tires. All other bags use low-friction tires. The v2 set
+  has the same `T_steer` and `sv_max`, so it probably reused the v1 steering fit.
+- **Lists for studies:** `v1_steer.txt` and `v1_train.txt` for v1, and `set1.txt` to `set4.txt` for v2, which each pair a
+  normal bag with a drift bag. They are suggestions: which bags the original fits used wasn't recorded.
+- **Bags to hold out for checking a fit:** the `-short` ones, except v2's `5-drift-short` and `6-drift-short`.
+- **Motion-capture errors:** v2's `1-drift`, `3-drift` (in `set2.txt`), `5-drift-short` and `6-drift-short` have
+  impossible speed peaks of 10 to 107 m/s.
+
+Each example bag has a `_summary.png` next to it showing its path, speed, steering and heading. This is v2's `1-normal`:
+
+![Path, speed, steering and heading of the 1-normal bag](bags/f1tenth_std_covers_v2_params/normal_driving_low_fric/1-normal_summary.png)
 
 ### Convert a ROS2 bag (optional)
 
@@ -69,17 +84,21 @@ Check the data first. This plots simulated against real signals for each window 
 `metrics.txt`:
 
 ```bash
-python -m gymkhana_sysid.validate --bag bags/normal_driving_low_fric/1-normal_100Hz.npz
+python -m gymkhana_sysid.validate --bag bags/f1tenth_std_covers_v2_params/normal_driving_low_fric/1-normal_100Hz.npz
 ```
 
 Then run the three stages in order. Each one starts from the previous stage's result:
 
 ```bash
 # launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params] [center|base]
-./gymkhana_sysid/launch_study.sh bags/may26_set1.txt steer_lag   4 125
-./gymkhana_sysid/launch_study.sh bags/may26_set1.txt vehicle_dyn 4 125 results/may26_set1_steer_lag.yaml
-./gymkhana_sysid/launch_study.sh bags/may26_set1.txt fine_tune   4 500 results/may26_set1_vehicle_dyn.yaml
+BAGS=bags/f1tenth_std_vehicle_params
+./gymkhana_sysid/launch_study.sh $BAGS/v1_steer.txt steer_lag   4 125
+./gymkhana_sysid/launch_study.sh $BAGS/v1_train.txt vehicle_dyn 4 125 results/v1_steer_steer_lag.yaml
+./gymkhana_sysid/launch_study.sh $BAGS/v1_train.txt fine_tune   4 500 results/v1_train_vehicle_dyn.yaml
 ```
+
+Mass is never searched, so the base params must have the right one. For the v2 bags, skip `steer_lag` and give
+`vehicle_dyn` Gym-Khana's `f1tenth_std_covers_v2.yaml` as base params.
 
 | Output | Where |
 |---|---|
