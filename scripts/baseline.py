@@ -3,8 +3,8 @@
     python scripts/baseline.py            # compare with scripts/baseline.json
     python scripts/baseline.py --write    # record a new baseline, after an intended change
 
-Uses only the 1-normal bag. It covers slip angles up to about 50 degrees, and with both parameter sets it reacts to
-every parameter that matters. Don't add 2-drift: one of its windows is so sensitive that rounding changes the loss.
+Uses only the v2 tire covers' 1-normal bag. It covers slip angles up to about 50 degrees, and with both parameter sets it reacts to
+every parameter that matters. Don't add their 2-drift: one of its windows is so sensitive that rounding changes the loss.
 
 Each channel's MSE must match within a relative 1e-5. The loss is a sum of logs, so it gets the matching absolute
 tolerance instead. Whether the replay still matches Gym-Khana's environment is checked in
@@ -25,7 +25,7 @@ from gymkhana_sysid.fast_rollout import FastRollout
 from gymkhana_sysid.loss import CHANNEL_PRIORITIES, dataset_loss
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-BAG = REPO_ROOT / "bags" / "normal_driving_low_fric" / "1-normal_100Hz.npz"
+BAG = REPO_ROOT / "bags" / "f1tenth_std_covers_v2_params" / "normal_driving_low_fric" / "1-normal_100Hz.npz"
 BASELINE = Path(__file__).with_name("baseline.json")
 PARAM_SETS = {"f1tenth_std": SYSID_PARAMS, "covers_v2": GKEnv.f1tenth_std_covers_v2_params()}
 REL_TOL = 1e-5
