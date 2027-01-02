@@ -3,8 +3,9 @@
     python scripts/baseline.py            # compare with scripts/baseline.json
     python scripts/baseline.py --write    # record a new baseline, after an intended change
 
-Uses only the v2 tire covers' 1-normal bag. It covers slip angles up to about 50 degrees, and with both parameter sets it reacts to
-every parameter that matters. Don't add their 2-drift: one of its windows is so sensitive that rounding changes the loss.
+Uses only the v2 1-normal bag. It covers slip angles up to about 50 degrees, and with both parameter sets it reacts to
+every parameter that matters. Don't add the v2 2-drift: one of its windows is so sensitive that rounding changes the
+loss.
 
 Each channel's MSE must match within a relative 1e-5. The loss is a sum of logs, so it gets the matching absolute
 tolerance instead. Whether the replay still matches Gym-Khana's environment is checked in

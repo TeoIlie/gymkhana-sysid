@@ -16,13 +16,8 @@ from gymkhana_sysid.loss import CHANNEL_PRIORITIES, dataset_loss
 from .gkenv_rollout import GKEnvRollout
 
 N = 150
-REAL_BAG = (
-    Path(__file__).parents[1]
-    / "bags"
-    / "f1tenth_std_covers_v2_params"
-    / "normal_driving_low_fric"
-    / "1-normal_100Hz.npz"
-)
+V2_BAGS = Path(__file__).parents[1] / "bags" / "f1tenth_std_covers_v2_params"
+REAL_BAG = V2_BAGS / "normal_driving_low_fric" / "1-normal_100Hz.npz"
 YAW_KEYS = {"yaw", "pose_theta"}
 
 

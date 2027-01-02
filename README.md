@@ -47,9 +47,9 @@ after the `GKEnv` method in Gym-Khana that returns the parameters identified fro
 - **Lists for studies:** `v1_steer.txt` for `steer_lag` and `v1_train.txt` for the other stages. For v2, `v2_train1.txt`
   to `v2_train4.txt` are alternatives that each pair a normal bag with a drift bag. They are suggestions: which bags the
   original fits used wasn't recorded.
-- **Bags to hold out for checking a fit:** the `-short` ones, except v2's `5-drift-short` and `6-drift-short`.
 - **Motion-capture errors:** v2's `1-drift`, `3-drift` (in `v2_train2.txt`), `5-drift-short` and `6-drift-short` have
   impossible speed peaks of 10 to 107 m/s.
+- **Bags to hold out for checking a fit:** the `-short` ones without these errors.
 
 Each example bag has a `_summary.png` next to it showing its path, speed, steering and heading. This is v2's `1-normal`:
 

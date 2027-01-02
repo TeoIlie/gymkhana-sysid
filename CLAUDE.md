@@ -109,10 +109,10 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
   hold the search near it; `base` is for refining a good fit. It uses `CmaEsSampler(x0=...)`, deprecated in Optuna 4.9.
 - **Tests** use synthetic bags from `tests/conftest.py` (`make_npz`). The one exception compares `FastRollout` with
   `GKEnv` on the v2 `1-normal`.
-- **Bag folders are named after the parameter set identified from them:** `bags/f1tenth_std_vehicle_params` (v1 tire
-  covers, gymkhana's default `f1tenth_std`) and `bags/f1tenth_std_covers_v2_params` (v2 covers). Both have a `1-normal`
-  and a `2-drift`, so say which you mean.
-- **Bag lists are named `<covers>_<purpose>.txt`**, such as `v2_train1.txt`. Studies take the list's name without its
-  folder, so the same name in two folders would mix their trials.
-- **Fits on v2 bags need base parameters with the v2 mass** (3.633 kg, not 3.58). Mass is never searched.
+- **Bags are sorted by the parameter set identified from them** (v1 or v2 tire covers, see "Example bags" in
+  `README.md`). Both folders have a `1-normal` and a `2-drift`, so say which you mean. Fits on v2 bags need base
+  parameters with the v2 mass.
+- **Bag lists are named `<covers>_<purpose>.txt`**, such as `v2_train1.txt`. Studies take the name of the list or bag
+  without its folder, so the same name in two folders would mix their trials. Single bags do clash (`1-normal` in v1 and
+  v2), so pass `study.py` a `--study-name`. `validate.py`'s default output folder has the same problem: use `--out-dir`.
 - **New files in `bags/` are gitignored** on purpose, as the repo is public. The exceptions are in `.gitignore`.
