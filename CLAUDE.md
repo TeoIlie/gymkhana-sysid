@@ -15,7 +15,7 @@ source .venv/bin/activate    # launch_study.sh calls plain `python`, so it needs
 pytest -n logical                                             # all tests, ~20 s
 pytest tests/test_loss.py -k beta                             # one file / matching tests
 ruff check . && ruff format --check .                         # what the lint workflow runs
-python scripts/baseline.py                                    # losses on the 1-normal bag, ~5 s, not run in CI
+python scripts/baseline.py                                    # losses on the v2 1-normal bag, ~5 s, not run in CI
 
 python -m gymkhana_sysid.validate --bag <bag.npz> [--params <yaml>]   # sim-vs-real plots and metrics in figures/
 ./gymkhana_sysid/launch_study.sh <bag.npz|bags.txt> <stage> [workers] [trials per worker] [base params] [center|base]
@@ -23,7 +23,7 @@ python -m gymkhana_sysid.validate --bag <bag.npz> [--params <yaml>]   # sim-vs-r
 
 - Run `scripts/baseline.py` after touching the dataset, rollout, loss, starting parameters or the gymkhana version.
   Each channel's MSE must match within 1e-5 relative. Use `--write` only for an intended change in results.
-- Don't use the `2-drift` bag for baselines or consistency checks. One window (`t0_idx=2500`) is so sensitive that
+- Don't use the v2 `2-drift` bag for baselines or consistency checks. One window (`t0_idx=2500`) is so sensitive that
   rounding differences between machines change its loss. It is fine for studies.
 - `study.py` logs to wandb. Set `WANDB_MODE=offline` (or `disabled`) for trial runs.
 - The ruff version is pinned in three places that must stay in step: `pyproject.toml`, `.pre-commit-config.yaml` and
@@ -108,5 +108,11 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 - **`--start center|base`** sets where CMA-ES starts. `center` is the default because a base far from the optimum can
   hold the search near it; `base` is for refining a good fit. It uses `CmaEsSampler(x0=...)`, deprecated in Optuna 4.9.
 - **Tests** use synthetic bags from `tests/conftest.py` (`make_npz`). The one exception compares `FastRollout` with
-  `GKEnv` on `1-normal`.
+  `GKEnv` on the v2 `1-normal`.
+- **Bags are sorted by the parameter set identified from them** (v1 or v2 tire covers, see "Example bags" in
+  `README.md`). Both folders have a `1-normal` and a `2-drift`, so say which you mean. Fits on v2 bags need base
+  parameters with the v2 mass.
+- **Bag lists are named `<covers>_<purpose>.txt`**, such as `v2_train1.txt`. Studies take the name of the list or bag
+  without its folder, so the same name in two folders would mix their trials. Single bags do clash (`1-normal` in v1 and
+  v2), so pass `study.py` a `--study-name`. `validate.py`'s default output folder has the same problem: use `--out-dir`.
 - **New files in `bags/` are gitignored** on purpose, as the repo is public. The exceptions are in `.gitignore`.

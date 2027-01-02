@@ -1,12 +1,14 @@
 # Recorded data: large, and this repo is public. Only the May 2026 example bags are committed;
 # un-ignore other bags explicitly to share them.
 /bags/*
-!/bags/may26_set*.txt
-!/bags/normal_driving_low_fric/
-!/bags/drift_driving_low_fric/
+!/bags/f1tenth_std_vehicle_params/
+!/bags/f1tenth_std_covers_v2_params/
 /bags/*/*
-!/bags/*/*_100Hz.npz
-!/bags/*/*_summary.png
+!/bags/*/*.txt
+!/bags/*/*_fric/
+/bags/*/*/*
+!/bags/*/*/*_100Hz.npz
+!/bags/*/*/*_summary.png
 
 # Study outputs
 /studies/
