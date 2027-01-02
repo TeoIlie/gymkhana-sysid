@@ -112,5 +112,7 @@ The simulator is the external `gymkhana` package, so changes to vehicle dynamics
 - **Bag folders are named after the parameter set identified from them:** `bags/f1tenth_std_vehicle_params` (v1 tire
   covers, gymkhana's default `f1tenth_std`) and `bags/f1tenth_std_covers_v2_params` (v2 covers). Both have a `1-normal`
   and a `2-drift`, so say which you mean.
+- **Bag lists are named `<covers>_<purpose>.txt`**, such as `v2_train1.txt`. Studies take the list's name without its
+  folder, so the same name in two folders would mix their trials.
 - **Fits on v2 bags need base parameters with the v2 mass** (3.633 kg, not 3.58). Mass is never searched.
 - **New files in `bags/` are gitignored** on purpose, as the repo is public. The exceptions are in `.gitignore`.
